@@ -1,15 +1,7 @@
-#version 330 core
-
-// Interpolated input from the vertex shader
-in vec2 v_position;
-
-// Uniforms from the CPU
-uniform vec4 u_color;  // Custom path color
-
-// Output color of the pixel
-out vec4 fragColor;
+#ifdef GL_ES
+precision mediump float;
+#endif
 
 void main() {
-    // Example: simple flat color rendering
-    fragColor = u_color;
+    gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0); // Blue
 }
