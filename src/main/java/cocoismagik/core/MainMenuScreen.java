@@ -7,13 +7,17 @@ import cocoismagik.rendering.CustomSVGOperator;
 
 public class MainMenuScreen extends ScreenAdapter {
 
+    String testPath = "assets/basic_test.svg";
+    String placeholderPath = "assets/PlaceholderButton24x96.svg";
+
     @Override
     public void show() {
         // Setup shader
         CustomSVGOperator.setupShader();
 
         // Load assets
-        CustomSVGOperator.loadSvgAsset("assets/basic_test.svg");
+        CustomSVGOperator.loadSvgAsset(testPath);
+        //CustomSVGOperator.loadSvgAsset(placeholderPath);
 
         // Adjust the projection matrix
         CustomSVGOperator.adjustProjectionMatrix();

@@ -2,6 +2,7 @@ package cocoismagik.rendering;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
+import java.awt.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.VertexAttributes;
@@ -10,8 +11,10 @@ import com.badlogic.gdx.graphics.VertexAttribute;
 import com.badlogic.gdx.utils.ShortArray;
 import com.kitfox.svg.SVGDiagram;
 import com.kitfox.svg.SVGElement;
+import com.kitfox.svg.SVGException;
 import com.kitfox.svg.SVGUniverse;
 import com.kitfox.svg.ShapeElement;
+import com.kitfox.svg.xml.StyleAttribute;
 import com.badlogic.gdx.utils.FloatArray;
 import com.badlogic.gdx.math.EarClippingTriangulator;
 import com.badlogic.gdx.math.Matrix4;
@@ -24,10 +27,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CustomSVGOperator {
+    // A small data class to hold both the Mesh and its associated color
+    private static class ColoredMesh {
+        public Mesh mesh;
+        public float r, g, b, a;
+
+        public ColoredMesh(Mesh mesh, float r, float g, float b, float a) {
+            this.mesh = mesh;
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+        }
+    }
+
     private static final float FLATNESS = 0.5f; // Controls curve flattening
     private static EarClippingTriangulator triangulator = new EarClippingTriangulator();
     private static SVGDiagram diagram;
-    private static List<List<Mesh>> meshes = new ArrayList<>(); // Store the generated meshes
+    private static List<List<ColoredMesh>> meshes = new ArrayList<>(); // Store the generated meshes
     private static Matrix4 projMatrix; // Declare projMatrix here
     private static ShaderProgram shader;
 
@@ -55,7 +72,7 @@ public class CustomSVGOperator {
                 Gdx.app.error("MainMenuScreen", "Failed to load SVG diagram.");
             } else {
                 // Convert the loaded SVG diagram into a list of meshes
-                List<Mesh> meshList = CustomSVGOperator.convertDiagramToMeshes(diagram);
+                List<ColoredMesh> meshList = convertDiagramToMeshes(diagram);
                 meshes.add(meshList);
             }
         } catch (Exception e) {
@@ -64,15 +81,11 @@ public class CustomSVGOperator {
         }
     }
 
-    public static List<List<Mesh>> getMeshes() {
-        return meshes;
-    }
-
     public static void clearMeshes() {
         if (meshes != null) {
-            for (List<Mesh> m : meshes) {
-                for (Mesh mesh : m) {
-                    mesh.dispose();
+            for (List<ColoredMesh> m : meshes) {
+                for (ColoredMesh cm : m) {
+                    cm.mesh.dispose();
                 }
                 m.clear();
             }
@@ -84,7 +97,7 @@ public class CustomSVGOperator {
         // Define the width and height of the SVG coordinate space
         // These values determine how the SVG content is mapped to the screen
         // The SVG content will be drawn to fit within this width and height
-        float svgWidth = 100f;
+        float svgWidth = 100f;  //FIXME: make this dynamic
         float svgHeight = 100f;
 
         // Create a new orthographic projection matrix
@@ -129,17 +142,16 @@ public class CustomSVGOperator {
         // on the screen.
         shader.setUniformMatrix("u_projTrans", projMatrix);
 
-        List<List<Mesh>> meshes = CustomSVGOperator.getMeshes();
-
         if (meshes != null) {
-            for (List<Mesh> meshList : meshes) {
+            for (List<ColoredMesh> meshList : meshes) {
                 // Loop through each mesh in the list of meshes
                 // and render it using the custom shader program
-                for (Mesh mesh : meshList) {
+                for (ColoredMesh cm : meshList) {
                     // If your shader just takes a_position, you might not need any uniforms
                     // This is because the shader program can get the position of the
                     // vertices directly from the mesh.
-                    mesh.render(shader, GL20.GL_TRIANGLES);
+                    shader.setUniformf("u_color", cm.r, cm.g, cm.b, cm.a);
+                    cm.mesh.render(shader, GL20.GL_TRIANGLES);
                 }
             }
         } else {
@@ -166,8 +178,8 @@ public class CustomSVGOperator {
      * @return a list of 2D meshes, one for each shape in the diagram
      * @throws Exception should never be thrown
      */
-    private static List<Mesh> convertDiagramToMeshes(SVGDiagram diagram) throws Exception {
-        List<Mesh> meshList = new ArrayList<>();
+    private static List<ColoredMesh> convertDiagramToMeshes(SVGDiagram diagram) throws Exception {
+        List<ColoredMesh> meshList = new ArrayList<>();
 
         // Get the root element of the diagram
         SVGElement root = diagram.getRoot();
@@ -187,11 +199,19 @@ public class CustomSVGOperator {
                 ShapeElement shapeElem = (ShapeElement) elem;
                 Shape awtShape = shapeElem.getShape();
                 if (awtShape != null) {
-                    // Convert the Shape to a Mesh
-                    Mesh m = convertShapeToMesh(awtShape, elem);
-                    if (m != null) {
-                        // Add the mesh to the list of meshes
-                        meshList.add(m);
+                    Color fillColor = getFillColor(shapeElem);
+                    if (fillColor == null) {
+                        // default color if none specified
+                        fillColor = Color.BLUE;
+                    }
+                    float r = fillColor.getRed() / 255f;
+                    float g = fillColor.getGreen() / 255f;
+                    float b = fillColor.getBlue() / 255f;
+                    float a = fillColor.getAlpha() / 255f;
+
+                    ColoredMesh cm = convertShapeToMesh(awtShape, r, g, b, a);
+                    if (cm != null) {
+                        meshList.add(cm);
                     }
                 }
             }
@@ -199,6 +219,88 @@ public class CustomSVGOperator {
 
         // Return the list of meshes
         return meshList;
+    }
+
+    private static Color getFillColor(ShapeElement shapeElem) throws SVGException {
+        // Create a StyleAttribute object for the "fill" property
+        StyleAttribute fillAttr = new StyleAttribute("fill");
+
+        // Attempt to retrieve the attribute from the shape's style
+        boolean hasFill = shapeElem.getStyle(fillAttr);
+        if (!hasFill) {
+            // The shape doesn't have a fill attribute defined, return a default color or null
+            return null;
+        }
+
+        // Get the attribute's value as a string
+        String fillValue = fillAttr.getStringValue();
+        if (fillValue == null || fillValue.isEmpty() || "none".equalsIgnoreCase(fillValue)) {
+            // No valid fill color specified
+            return null;
+        }
+
+        // Now parse the fillValue. It can be:
+        // - a hex string like "#RRGGBB" or "#RGB"
+        // - a named SVG color like "blue", "red", "green"
+        // - an rgb() functional notation like "rgb(0,0,255)"
+
+        // Try parsing as a hex or named color first
+        return parseSVGColor(fillValue);
+    }
+
+    private static Color parseSVGColor(String value) {
+        value = value.trim().toLowerCase();
+
+        // If it starts with '#', treat it as a hex code
+        if (value.startsWith("#")) {
+            return parseHexColor(value);
+        }
+
+        // If it's an rgb(...) notation
+        if (value.startsWith("rgb(") && value.endsWith(")")) {
+            return parseRgbColor(value);
+        }
+
+        // Otherwise, assume it's a named color. You can map named SVG colors to their hex.
+        // For brevity, let's just handle a few common named colors:
+        switch (value) {
+            case "blue": return Color.BLUE;
+            case "red": return Color.RED;
+            case "green": return Color.GREEN;
+            case "black": return Color.BLACK;
+            case "white": return Color.WHITE;
+            // Add more named colors as needed, or maintain a dictionary of CSS color names.
+            default:
+                // If unknown, default to black or throw an exception.
+                return Color.BLACK;
+        }
+    }
+
+    private static Color parseHexColor(String hex) {
+        // Remove the '#' from the start
+        hex = hex.substring(1);
+        // Expand shorthand (#RGB) to full (#RRGGBB) if needed
+        if (hex.length() == 3) {
+            char r = hex.charAt(0);
+            char g = hex.charAt(1);
+            char b = hex.charAt(2);
+            hex = "" + r + r + g + g + b + b;
+        }
+        int rgb = Integer.parseInt(hex, 16);
+        return new Color(rgb);
+    }
+
+    private static Color parseRgbColor(String rgbStr) {
+        // Format: rgb(r,g,b)
+        // Extract the part inside parentheses
+        String inner = rgbStr.substring(rgbStr.indexOf('(') + 1, rgbStr.lastIndexOf(')'));
+        String[] parts = inner.split(",");
+        if (parts.length < 3) return Color.BLACK;
+
+        int r = Integer.parseInt(parts[0].trim());
+        int g = Integer.parseInt(parts[1].trim());
+        int b = Integer.parseInt(parts[2].trim());
+        return new Color(r, g, b);
     }
 
     
@@ -233,12 +335,29 @@ public class CustomSVGOperator {
         return list;
     }
 
+    private static ColoredMesh convertShapeToMesh(Shape shape, float r, float g, float b, float a) {
+        float[] polygon = shapeToPolygon(shape);
+        if (polygon == null || polygon.length < 6) return null;
+
+        ShortArray indices = triangulator.computeTriangles(polygon);
+
+        Mesh mesh = new Mesh(true,
+                             polygon.length / 2,
+                             indices.size,
+                             new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"));
+        mesh.setVertices(polygon);
+        mesh.setIndices(indices.toArray());
+
+        return new ColoredMesh(mesh, r, g, b, a);
+    }
+
     /**
      * Converts the given Shape object into a 2D mesh.
      * @param shape the Shape object to convert
      * @param elem the SVG element that this shape belongs to
      * @return a 2D mesh, or null if no mesh can be created
      */
+    /* 
     private static Mesh convertShapeToMesh(Shape shape, SVGElement elem) {
         // Flatten the shape
         // This means that the shape is decomposed into line segments
@@ -276,7 +395,7 @@ public class CustomSVGOperator {
         mesh.setIndices(indices.toArray());
 
         return mesh;
-    }
+    }*/
 
     /**
      * Decomposes a {@link Shape} into a list of line segments
