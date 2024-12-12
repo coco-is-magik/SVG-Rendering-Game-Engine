@@ -31,13 +31,15 @@ public class CustomSVGOperator {
     private static class ColoredMesh {
         public Mesh mesh;
         public float r, g, b, a;
+        public int renderMode; // e.g. GL20.GL_TRIANGLES or GL20.GL_LINES
 
-        public ColoredMesh(Mesh mesh, float r, float g, float b, float a) {
+        public ColoredMesh(Mesh mesh, float r, float g, float b, float a, int renderMode) {
             this.mesh = mesh;
             this.r = r;
             this.g = g;
             this.b = b;
             this.a = a;
+            this.renderMode = renderMode;
         }
     }
 
@@ -151,7 +153,7 @@ public class CustomSVGOperator {
                     // This is because the shader program can get the position of the
                     // vertices directly from the mesh.
                     shader.setUniformf("u_color", cm.r, cm.g, cm.b, cm.a);
-                    cm.mesh.render(shader, GL20.GL_TRIANGLES);
+                    cm.mesh.render(shader, cm.renderMode);
                 }
             }
         } else {
@@ -170,6 +172,40 @@ public class CustomSVGOperator {
             // This will free up the allocated memory for the shader
             shader.dispose();
         }
+    }
+
+    private static ColoredMesh convertShapeToPolygonMesh(Shape shape, float r, float g, float b, float a) {
+        float[] polygon = shapeToPolygon(shape);
+        if (polygon == null || polygon.length < 6) return null;
+    
+        ShortArray indices = triangulator.computeTriangles(polygon);
+        Mesh mesh = new Mesh(true,
+                             polygon.length / 2,
+                             indices.size,
+                             new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"));
+        mesh.setVertices(polygon);
+        mesh.setIndices(indices.toArray());
+    
+        return new ColoredMesh(mesh, r, g, b, a, GL20.GL_TRIANGLES);
+    }
+
+    private static ColoredMesh convertShapeToLineMesh(Shape shape, float r, float g, float b, float a) {
+        float[] lineVertices = shapeToPolygon(shape);
+        // For lines, a shape might just be a path with M/L commands, no closing:
+        if (lineVertices == null || lineVertices.length < 4) {
+            // Need at least 2 points (4 floats) to form a single line
+            return null;
+        }
+    
+        // Create a mesh for lines
+        // No indices needed if we are just drawing them as a line strip or line segments
+        Mesh mesh = new Mesh(true,
+                             lineVertices.length / 2,
+                             0,
+                             new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"));
+        mesh.setVertices(lineVertices);
+    
+        return new ColoredMesh(mesh, r, g, b, a, GL20.GL_LINES);
     }
 
     /**
@@ -199,19 +235,36 @@ public class CustomSVGOperator {
                 ShapeElement shapeElem = (ShapeElement) elem;
                 Shape awtShape = shapeElem.getShape();
                 if (awtShape != null) {
-                    Color fillColor = getFillColor(shapeElem);
-                    if (fillColor == null) {
-                        // default color if none specified
-                        fillColor = Color.BLUE;
-                    }
-                    float r = fillColor.getRed() / 255f;
-                    float g = fillColor.getGreen() / 255f;
-                    float b = fillColor.getBlue() / 255f;
-                    float a = fillColor.getAlpha() / 255f;
+                    Color fillColor = getColor(shapeElem, "fill");
+                    Color strokeColor = getColor(shapeElem, "stroke");
 
-                    ColoredMesh cm = convertShapeToMesh(awtShape, r, g, b, a);
-                    if (cm != null) {
-                        meshList.add(cm);
+                    Color finalColor;
+                    float r,g,b,a;
+
+                    // Decide final color and rendering mode
+                    if (fillColor != null) {
+                        // We have a fill, treat as polygon
+                        finalColor = fillColor;
+                        r = finalColor.getRed() / 255f;
+                        g = finalColor.getGreen() / 255f;
+                        b = finalColor.getBlue() / 255f;
+                        a = finalColor.getAlpha() / 255f;
+
+                        ColoredMesh cm = convertShapeToPolygonMesh(awtShape, r, g, b, a);
+                        if (cm != null) meshList.add(cm);
+                    } else if (strokeColor != null) {
+                        // No fill, but stroke is present, treat as lines
+                        finalColor = strokeColor;
+                        r = finalColor.getRed() / 255f;
+                        g = finalColor.getGreen() / 255f;
+                        b = finalColor.getBlue() / 255f;
+                        a = finalColor.getAlpha() / 255f;
+
+                        ColoredMesh cm = convertShapeToLineMesh(awtShape, r, g, b, a);
+                        if (cm != null) meshList.add(cm);
+                    } else {
+                        // Neither fill nor stroke, fallback or ignore
+                        System.out.println("[Error] Could not find color, ignorning element..");
                     }
                 }
             }
@@ -221,31 +274,31 @@ public class CustomSVGOperator {
         return meshList;
     }
 
-    private static Color getFillColor(ShapeElement shapeElem) throws SVGException {
+    private static Color getColor(ShapeElement shapeElem, String attrName) throws SVGException {
         // Create a StyleAttribute object for the "fill" property
-        StyleAttribute fillAttr = new StyleAttribute("fill");
+        StyleAttribute colorAttr = new StyleAttribute(attrName);
 
         // Attempt to retrieve the attribute from the shape's style
-        boolean hasFill = shapeElem.getStyle(fillAttr);
-        if (!hasFill) {
-            // The shape doesn't have a fill attribute defined, return a default color or null
+        boolean hasColor = shapeElem.getStyle(colorAttr);
+        if (!hasColor) {
+            // The shape doesn't have the attribute defined, return a default color or null
             return null;
         }
 
         // Get the attribute's value as a string
-        String fillValue = fillAttr.getStringValue();
-        if (fillValue == null || fillValue.isEmpty() || "none".equalsIgnoreCase(fillValue)) {
-            // No valid fill color specified
+        String colorValue = colorAttr.getStringValue();
+        if (colorValue == null || colorValue.isEmpty() || "none".equalsIgnoreCase(colorValue)) {
+            // No valid color specified
             return null;
         }
 
-        // Now parse the fillValue. It can be:
+        // Now parse the colorValue. It can be:
         // - a hex string like "#RRGGBB" or "#RGB"
         // - a named SVG color like "blue", "red", "green"
         // - an rgb() functional notation like "rgb(0,0,255)"
 
         // Try parsing as a hex or named color first
-        return parseSVGColor(fillValue);
+        return parseSVGColor(colorValue);
     }
 
     private static Color parseSVGColor(String value) {
@@ -334,68 +387,6 @@ public class CustomSVGOperator {
         // Return the complete list of elements
         return list;
     }
-
-    private static ColoredMesh convertShapeToMesh(Shape shape, float r, float g, float b, float a) {
-        float[] polygon = shapeToPolygon(shape);
-        if (polygon == null || polygon.length < 6) return null;
-
-        ShortArray indices = triangulator.computeTriangles(polygon);
-
-        Mesh mesh = new Mesh(true,
-                             polygon.length / 2,
-                             indices.size,
-                             new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"));
-        mesh.setVertices(polygon);
-        mesh.setIndices(indices.toArray());
-
-        return new ColoredMesh(mesh, r, g, b, a);
-    }
-
-    /**
-     * Converts the given Shape object into a 2D mesh.
-     * @param shape the Shape object to convert
-     * @param elem the SVG element that this shape belongs to
-     * @return a 2D mesh, or null if no mesh can be created
-     */
-    /* 
-    private static Mesh convertShapeToMesh(Shape shape, SVGElement elem) {
-        // Flatten the shape
-        // This means that the shape is decomposed into line segments
-        // The FLATNESS parameter controls how much of a curve is flattened
-        // into line segments
-        float[] polygon = shapeToPolygon(shape);
-
-        if (polygon == null || polygon.length < 6) {
-            // Not enough vertices to form a polygon
-            // A polygon needs at least 3 vertices
-            return null;
-        }
-
-        // Triangulate the polygon
-        // Triangulation takes a polygon (a list of 2D vertices)
-        // and breaks it up into triangles (a list of 3 indices, each of which
-        // indexes into the polygon's vertices)
-        ShortArray indices = triangulator.computeTriangles(polygon);
-
-        // Create a Mesh from polygon & indices
-        // Assuming a simple vertex format: position only (x,y).
-        // The first parameter is whether the mesh should be indexed or not
-        // The second parameter is the number of vertices in the mesh
-        // The third parameter is the number of indices in the mesh
-        // The last parameter is the vertex format
-        Mesh mesh = new Mesh(true,
-                             polygon.length / 2,
-                             indices.size,
-                             new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"));
-
-        // Copy the polygon data into the mesh
-        mesh.setVertices(polygon);
-
-        // Copy the triangulation data into the mesh
-        mesh.setIndices(indices.toArray());
-
-        return mesh;
-    }*/
 
     /**
      * Decomposes a {@link Shape} into a list of line segments

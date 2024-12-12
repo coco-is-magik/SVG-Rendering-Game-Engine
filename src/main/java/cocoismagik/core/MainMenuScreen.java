@@ -16,8 +16,8 @@ public class MainMenuScreen extends ScreenAdapter {
         CustomSVGOperator.setupShader();
 
         // Load assets
-        CustomSVGOperator.loadSvgAsset(testPath);
-        //CustomSVGOperator.loadSvgAsset(placeholderPath);
+        //CustomSVGOperator.loadSvgAsset(testPath);
+        CustomSVGOperator.loadSvgAsset(placeholderPath);
 
         // Adjust the projection matrix
         CustomSVGOperator.adjustProjectionMatrix();
