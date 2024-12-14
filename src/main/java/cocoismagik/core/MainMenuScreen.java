@@ -1,9 +1,10 @@
 package cocoismagik.core;
 
+import cocoismagik.datastructures.WheresAllTheData;
+import cocoismagik.fileops.SVGAssetLoader;
+import cocoismagik.rendering.RenderLogic;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ScreenAdapter;
-import cocoismagik.rendering.CustomSVGOperator;
-
 
 public class MainMenuScreen extends ScreenAdapter {
 
@@ -13,19 +14,17 @@ public class MainMenuScreen extends ScreenAdapter {
     @Override
     public void show() {
         // Setup shader
-        CustomSVGOperator.setupShader();
+        RenderLogic.shaderInitialization();
 
         // Load assets
-        //CustomSVGOperator.loadSvgAsset(testPath);
-        CustomSVGOperator.loadSvgAsset(placeholderPath);
-
-        // Adjust the projection matrix
-        CustomSVGOperator.adjustProjectionMatrix();
+        SVGAssetLoader.loadSvgAsset(testPath);
+        SVGAssetLoader.loadSvgAsset(placeholderPath);
     }
 
     @Override
     public void render(float delta) {
-        CustomSVGOperator.renderTasks(delta);
+        Gdx.gl.glLineWidth(41f);
+        RenderLogic.render(delta);
 
         // Game Logic
     }
@@ -36,9 +35,6 @@ public class MainMenuScreen extends ScreenAdapter {
         // This is useful for debugging purposes to ensure that the resize
         // method is being called with the expected dimensions
         Gdx.app.log("MainMenuScreen", "Resized to " + width + "x" + height);
-
-        // Update the projection matrix
-        CustomSVGOperator.adjustProjectionMatrix();
     }
 
     @Override
@@ -53,10 +49,10 @@ public class MainMenuScreen extends ScreenAdapter {
     @Override
     public void dispose() {
         // Deallocate the shader
-        CustomSVGOperator.deallocateShader();
+        RenderLogic.deallocateShader();
 
         // Clear the list of meshes
-        CustomSVGOperator.clearMeshes();
+        WheresAllTheData.coloredMeshesClear();
     }
 }
 
