@@ -19,9 +19,14 @@ import java.awt.Shape;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
+import org.locationtech.jts.geom.*;
+import org.locationtech.jts.operation.buffer.BufferParameters;
 
 public class MeshConverter {
     private MeshConverter(){}
+
+    private static final GeometryFactory GEOM_FACTORY = new GeometryFactory();
+    private static final EarClippingTriangulator TRIANGULATOR = new EarClippingTriangulator();
 
     /**
      * Converts an SVG diagram to a list of 2D meshes, each associated with a color.
@@ -45,141 +50,136 @@ public class MeshConverter {
     public static List<ColoredMesh> convertDiagramToMeshes(SVGDiagram diagram) throws Exception {
         List<ColoredMesh> meshList = new ArrayList<>();
 
-        // Get the root element of the diagram
         SVGElement root = diagram.getRoot();
         if (root == null) {
-            // If there is no root element, there are no other elements
             return meshList;
         }
 
-        // Get all elements, including nested ones
         List<SVGElement> allElements = getAllElements(root);
 
-        // Iterate through elements and look for shape elements
-        // Shape elements are the only ones that can be converted to 2D meshes
         for (SVGElement elem : allElements) {
             if (elem instanceof ShapeElement) {
-                // SVGShapeElement provides a Shape object
                 ShapeElement shapeElem = (ShapeElement) elem;
                 Shape awtShape = shapeElem.getShape();
                 if (awtShape != null) {
                     Color fillColor = getColor(shapeElem, "fill");
                     Color strokeColor = getColor(shapeElem, "stroke");
 
-                    Color finalColor;
-                    float r,g,b,a;
+                    // Optional: read stroke-width
+                    float strokeWidth = getStrokeWidth(shapeElem);
 
-                    // Decide final color and rendering mode
                     if (fillColor != null) {
-                        // We have a fill, treat as polygon
-                        finalColor = fillColor;
-                        r = finalColor.getRed() / 255f;
-                        g = finalColor.getGreen() / 255f;
-                        b = finalColor.getBlue() / 255f;
-                        a = finalColor.getAlpha() / 255f;
-
-                        ColoredMesh cm = convertShapeToPolygonMesh(awtShape, r, g, b, a);
-                        if (cm != null) meshList.add(cm);
+                        // Filled polygon
+                        float[] coords = shapeToPolygon(awtShape);
+                        if (coords == null || coords.length < 6) continue; // Need at least 3 points
+                        
+                        Polygon polygon = shapeToJTSPolygon(coords);
+                        if (polygon != null && !polygon.isEmpty()) {
+                            ColoredMesh cm = polygonToMesh(polygon, fillColor, GL20.GL_TRIANGLES);
+                            if (cm != null) meshList.add(cm);
+                        }
                     } else if (strokeColor != null) {
-                        // No fill, but stroke is present, treat as lines
-                        finalColor = strokeColor;
-                        r = finalColor.getRed() / 255f;
-                        g = finalColor.getGreen() / 255f;
-                        b = finalColor.getBlue() / 255f;
-                        a = finalColor.getAlpha() / 255f;
-
-                        ColoredMesh cm = convertShapeToLineMesh(awtShape, r, g, b, a);
-                        if (cm != null) meshList.add(cm);
+                        // Stroked line: Convert the shape to a line, then buffer it to create a polygon
+                        float[] coords = shapeToPolygon(awtShape);
+                        if (coords == null || coords.length < 4) continue; // Need at least 2 points for a line
+                        
+                        LineString line = shapeToJTSLineString(coords);
+                        if (line != null && !line.isEmpty()) {
+                            // Buffer the line to create a stroked polygon
+                            // Adjust parameters as needed: quadrantSegments for smoothness, etc.
+                            int quadrantSegments = 1; // Minimizes rounding
+                            Geometry buffered = line.buffer(strokeWidth / 2.0, quadrantSegments, BufferParameters.CAP_SQUARE);
+                            if(buffered instanceof MultiPolygon){
+                                System.out.println("Buffered to multipolygon");
+                            } else if (buffered instanceof Polygon) {
+                                System.out.println("Buffered to polygon");
+                            }
+                            Polygon strokePoly = (Polygon) buffered;
+                            System.out.println("Interior Rings: " + strokePoly.getNumInteriorRing());
+                            System.out.println("Is Valid: " + strokePoly.isValid());
+                            strokePoly = (Polygon) strokePoly.buffer(0);
+                            if (strokePoly != null && !strokePoly.isEmpty()) {
+                                ColoredMesh cm = polygonToMesh(strokePoly, strokeColor, GL20.GL_TRIANGLES);
+                                if (cm != null) meshList.add(cm);
+                            }
+                        }
                     } else {
-                        // Neither fill nor stroke, fallback or ignore
-                        System.out.println("[Error] Could not find color for element...");
+                        System.out.println("[Error] Could not find fill or stroke color for element...");
                     }
                 }
             }
         }
 
-        // Return the list of meshes
         return meshList;
     }
 
-    /**
-     * Converts a given shape to a mesh representing a polygon. The polygon is triangulated
-     * using the Ear Clipping algorithm, and the resulting mesh is then returned as a ColoredMesh.
-     * <p>
-     * If the shape cannot be converted to a polygon (i.e., it is empty, or a point, or a line),
-     * the method returns null.
-     * <p>
-     * The returned ColoredMesh has the given color and is set to render in GL_TRIANGLES mode.
-     * 
-     * @param shape The shape to convert
-     * @param r The red component of the color
-     * @param g The green component of the color
-     * @param b The blue component of the color
-     * @param a The alpha component of the color
-     * @return A ColoredMesh representing the polygon, or null if the shape cannot be converted
-     */
-    private static ColoredMesh convertShapeToPolygonMesh(Shape shape, float r, float g, float b, float a) {
-        // Convert the shape into a series of float coordinates representing the polygon's vertices
-        float[] polygon = shapeToPolygon(shape);
+    private static ColoredMesh polygonToMesh(Polygon polygon, Color c, int renderMode) {
+        // Extract exterior ring
+        Coordinate[] coords = polygon.getExteriorRing().getCoordinates();
+        float[] vertices = new float[coords.length * 2];
+        for (int i = 0; i < coords.length; i++) {
+            vertices[i*2] = (float) coords[i].x;
+            vertices[i*2+1] = (float) coords[i].y;
+        }
 
-        // Check if the conversion was successful and the polygon has at least 3 points (6 floats)
-        if (polygon == null || polygon.length < 6) return null;
-        
-        // Create an EarClippingTriangulator to handle polygon triangulation
-        EarClippingTriangulator triangulator = new EarClippingTriangulator();
+        // Triangulate
+        ShortArray indices = TRIANGULATOR.computeTriangles(vertices);
+        if (indices.size < 3) return null; // Not enough to form a triangle
 
-        // Compute the indices for the triangles using the Ear Clipping algorithm
-        ShortArray indices = triangulator.computeTriangles(polygon);
-
-        // Create a new Mesh object to hold the polygon vertices and indices
+        // Create mesh
         VertexAttribute va = new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position");
-        int verts = polygon.length / 2; // Number of vertices
-        int i = indices.size; // Number of indices
-        Mesh mesh = new Mesh(true, verts, i, va);
-
-        // Set the vertices into the mesh
-        mesh.setVertices(polygon);
-
-        // Set the indices into the mesh
+        Mesh mesh = new Mesh(true, vertices.length/2, indices.size, va);
+        mesh.setVertices(vertices);
         mesh.setIndices(indices.toArray());
 
-        // Return a new ColoredMesh object representing the polygon, with the specified color and render mode
-        return new ColoredMesh(mesh, r, g, b, a, GL20.GL_TRIANGLES);
+        float r = c.getRed()/255f;
+        float g = c.getGreen()/255f;
+        float b = c.getBlue()/255f;
+        float a = c.getAlpha()/255f;
+
+        return new ColoredMesh(mesh, r, g, b, a, renderMode);
     }
 
-    /**
-     * Converts a given shape to a mesh representing a series of lines. 
-     * The shape is translated into line vertices and used to create a mesh 
-     * with GL_LINES render mode.
-     * <p>
-     * If the shape cannot be converted to a line (i.e., it has less than 2 points),
-     * the method returns null.
-     * <p>
-     * The returned ColoredMesh has the given color and is set to render in GL_LINES mode.
-     * 
-     * @param shape The shape to convert
-     * @param r The red component of the color
-     * @param g The green component of the color
-     * @param b The blue component of the color
-     * @param a The alpha component of the color
-     * @return A ColoredMesh representing the lines, or null if the shape cannot be converted
-     */
-    private static ColoredMesh convertShapeToLineMesh(Shape shape, float r, float g, float b, float a) {
-        float[] lineVertices = shapeToPolygon(shape);
-        // For lines, a shape might just be a path with M/L commands, no closing:
-        if (lineVertices == null || lineVertices.length < 4) {
-            // Need at least 2 points (4 floats) to form a single line
-            return null;
+    private static Polygon shapeToJTSPolygon(float[] coords) {
+        if (coords.length < 6) return null; // Need at least 3 points
+        // Ensure polygon is closed
+        if (coords[0] != coords[coords.length-2] || coords[1] != coords[coords.length-1]) {
+            // If not closed, close it
+            float[] closed = new float[coords.length+2];
+            System.arraycopy(coords, 0, closed, 0, coords.length);
+            closed[closed.length-2] = coords[0];
+            closed[closed.length-1] = coords[1];
+            coords = closed;
         }
-    
-        // Create a mesh for lines
-        // No indices needed if we are just drawing them as a line strip or line segments
-        VertexAttribute va = new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position");
-        int verts = lineVertices.length / 2; // Number of vertices
-        Mesh mesh = new Mesh(true, verts, 0, va);
-        mesh.setVertices(lineVertices);
-    
-        return new ColoredMesh(mesh, r, g, b, a, GL20.GL_LINES);
+
+        Coordinate[] cArray = new Coordinate[coords.length/2];
+        for (int i = 0; i < coords.length; i+=2) {
+            cArray[i/2] = new Coordinate(coords[i], coords[i+1]);
+        }
+        LinearRing shell = GEOM_FACTORY.createLinearRing(cArray);
+        return GEOM_FACTORY.createPolygon(shell);
+    }
+
+    private static LineString shapeToJTSLineString(float[] coords) {
+        if (coords.length < 4) return null; // Need at least 2 points
+        Coordinate[] cArray = new Coordinate[coords.length/2];
+        for (int i = 0; i < coords.length; i+=2) {
+            cArray[i/2] = new Coordinate(coords[i], coords[i+1]);
+        }
+        return GEOM_FACTORY.createLineString(cArray);
+    }
+
+    private static float getStrokeWidth(ShapeElement shapeElem) throws SVGException {
+        StyleAttribute strokeWidthAttr = new StyleAttribute("stroke-width");
+        if (shapeElem.getStyle(strokeWidthAttr)) {
+            String val = strokeWidthAttr.getStringValue();
+            try {
+                return Float.parseFloat(val);
+            } catch (NumberFormatException e) {
+                // ignore and fall through to default
+            }
+        }
+        return 1.0f; // default stroke width
     }
 
     /**

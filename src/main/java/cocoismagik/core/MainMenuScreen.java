@@ -9,7 +9,9 @@ import com.badlogic.gdx.ScreenAdapter;
 public class MainMenuScreen extends ScreenAdapter {
 
     String testPath = "assets/basic_test.svg";
-    String placeholderPath = "assets/PlaceholderButton24x96.svg";
+    //String placeholderPath = "assets/PlaceholderButton24x96.svg";
+    //String placeholderPath = "assets/PlaceholderButtonNew.svg";
+    String placeholderPath = "assets/bitmap.svg";
 
     @Override
     public void show() {
@@ -17,13 +19,12 @@ public class MainMenuScreen extends ScreenAdapter {
         RenderLogic.shaderInitialization();
 
         // Load assets
-        SVGAssetLoader.loadSvgAsset(testPath);
+        //SVGAssetLoader.loadSvgAsset(testPath);
         SVGAssetLoader.loadSvgAsset(placeholderPath);
     }
 
     @Override
     public void render(float delta) {
-        Gdx.gl.glLineWidth(41f);
         RenderLogic.render(delta);
 
         // Game Logic
