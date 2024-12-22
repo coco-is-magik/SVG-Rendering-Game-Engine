@@ -2,6 +2,7 @@ package cocoismagik.fileops;
 
 import cocoismagik.datastructures.ColoredMesh;
 import cocoismagik.geometry.CoordinateGeometryFactory;
+import cocoismagik.geometry.GeometryUtils;
 import cocoismagik.parser.ColorParser;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.Mesh;
@@ -22,7 +23,6 @@ import java.util.List;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.operation.buffer.BufferOp;
 import org.locationtech.jts.operation.buffer.BufferParameters;
-import org.locationtech.jts.simplify.TopologyPreservingSimplifier;
 
 public class MeshConverter {
 
@@ -99,7 +99,7 @@ public class MeshConverter {
                     continue;
                 }
 
-                geom = cleanAndValidate(geom); // Clean and validate the geometry
+                geom = GeometryUtils.cleanAndValidate(geom); // Clean and validate the geometry
                 geometryToMeshes(geom, fillColor, meshList); // Convert geometry to meshes
             } else if (strokeColor != null) { // Process stroked shapes as lines
                 if(coords == null || coords.length < 4){
@@ -126,7 +126,7 @@ public class MeshConverter {
                     continue;
                 }
 
-                buffered = cleanAndValidate(buffered); // Clean and validate the buffered geometry
+                buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
                 geometryToMeshes(buffered, strokeColor, meshList); // Convert buffered geometry to meshes
             } else {
                 // Log a warning if the shape has neither fill nor stroke
@@ -295,35 +295,6 @@ public class MeshConverter {
         }
         return coords;
     }
-    
-    /**
-     * Cleans and validates a JTS Geometry object by applying a buffer operation.
-     * <br>
-     * The method attempts to fix minor self-intersections or incorrect ring
-     * orientations by applying a zero-width buffer to the geometry. If the
-     * resulting geometry is still invalid, a warning is logged. The method
-     * returns the buffered geometry, which is expected to be valid and free
-     * of minor topological errors.
-     * <br>
-     * Optionally, the geometry can be simplified if it is extremely dense,
-     * although this step is commented out and not applied by default.
-     *
-     * @param geom The Geometry object to clean and validate.
-     * @return The cleaned and validated Geometry object.
-     */
-    private static Geometry cleanAndValidate(Geometry geom) {
-        // buffer(0) often fixes minor self-intersections or invalid ring orientation
-        geom = geom.buffer(0.0);
-        if (!geom.isValid()) {
-            System.out.println("[Warning] Geometry still invalid after buffer(0).");
-        }
-
-        // Optionally simplify if geometry is extremely dense
-        geom = TopologyPreservingSimplifier.simplify(geom, 0.001);
-
-        return geom;
-    }
-
     
     /**
      * Converts a Shape object to a float array representing a polygon.
