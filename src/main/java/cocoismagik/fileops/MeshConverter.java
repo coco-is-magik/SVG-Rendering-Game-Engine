@@ -13,8 +13,6 @@ import com.kitfox.svg.ShapeElement;
 import earcut4j.*;
 import java.awt.Color;
 import java.awt.Shape;
-import java.awt.geom.AffineTransform;
-import java.awt.geom.PathIterator;
 import java.util.ArrayList;
 import java.util.List;
 import org.locationtech.jts.geom.*;
@@ -84,7 +82,7 @@ public class MeshConverter {
             Color fillColor = SVGUtils.getColor(shapeElem, SVGUtils.FILL_ATTR);
             Color strokeColor = SVGUtils.getColor(shapeElem, SVGUtils.STROKE_ATTR);
             float strokeWidth = SVGUtils.getStrokeWidth(shapeElem);
-            float[] coords = shapeToPolygon(awtShape); // Convert shape to polygon coordinates
+            float[] coords = GeometryUtils.shapeToPolygon(awtShape); // Convert shape to polygon coordinates
 
             if (fillColor != null) { // Process filled shapes
                 if (coords == null || coords.length < 6){
@@ -291,74 +289,5 @@ public class MeshConverter {
             }
         }
         return coords;
-    }
-    
-    /**
-     * Converts a Shape object to a float array representing a polygon.
-     * The method processes any type of Shape, including those with curves
-     * and holes. It returns a float array that can be used as a vertex buffer
-     * for rendering purposes.
-     *
-     * @param shape The Shape object to convert.
-     * @return A float array representing the vertices of the polygon, or null if the input Shape is empty.
-     */
-    private static float[] shapeToPolygon(Shape shape) {
-        // Get the PathIterator for the shape with no transformation applied
-        PathIterator pi = shape.getPathIterator(new AffineTransform());
-        // List to store the x and y coordinates of the vertices
-        List<Float> vertexList = new ArrayList<>();
-
-        // Array to hold the coordinates of the current segment
-        float[] coords = new float[6];
-        // Variables to track the starting point of the current polygon
-        float startX = 0, startY = 0;
-        // Variables to track the last point added to the vertex list
-        float lastX = 0, lastY = 0;
-
-        // Iterate over the segments of the PathIterator
-        while (!pi.isDone()) {
-            // Get the current segment type and coordinates
-            int segType = pi.currentSegment(coords);
-
-            // Handle the segment based on its type
-            if(segType == PathIterator.SEG_MOVETO) {
-                // Move to a new starting point
-                startX = coords[0];
-                startY = coords[1];
-                lastX = startX;
-                lastY = startY;
-                // Add the starting point coordinates to the vertex list
-                vertexList.add(lastX);
-                vertexList.add(lastY);
-            } else if (segType == PathIterator.SEG_LINETO) {
-                // Add a line to the specified endpoint
-                lastX = coords[0];
-                lastY = coords[1];
-                // Add the endpoint coordinates to the vertex list
-                vertexList.add(lastX);
-                vertexList.add(lastY);
-            } else if (segType == PathIterator.SEG_CLOSE) {
-                // Close the path by connecting to the starting point
-                if (lastX != startX || lastY != startY) {
-                    // Add the starting point to close the polygon
-                    vertexList.add(startX);
-                    vertexList.add(startY);
-                }
-            }
-            // Move to the next segment
-            pi.next();
-        }
-
-        // Return null if no vertices were added
-        if (vertexList.isEmpty()) {
-            return null;
-        }
-
-        // Convert the list of vertices to an array of floats
-        float[] arr = new float[vertexList.size()];
-        for (int i = 0; i < vertexList.size(); i++) {
-            arr[i] = vertexList.get(i);
-        }
-        return arr;
     }
 }
