@@ -1,4 +1,4 @@
-package cocoismagik.parser;
+package cocoismagik.color;
 
 import java.awt.Color;
 
