@@ -8,7 +8,7 @@ import com.kitfox.svg.SVGException;
 import com.kitfox.svg.ShapeElement;
 import com.kitfox.svg.xml.StyleAttribute;
 
-import cocoismagik.parser.ColorParser;
+import cocoismagik.color.ColorParser;
 
 public class SVGUtils {
 

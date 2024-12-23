@@ -1,6 +1,7 @@
 package cocoismagik.fileops;
 
 import cocoismagik.datastructures.ColoredMesh;
+import cocoismagik.datastructures.EarcutTriangulationResult;
 import cocoismagik.geometry.CoordinateGeometryFactory;
 import cocoismagik.geometry.GeometryUtils;
 import com.badlogic.gdx.graphics.GL20;
@@ -10,7 +11,6 @@ import com.badlogic.gdx.graphics.VertexAttributes;
 import com.kitfox.svg.SVGDiagram;
 import com.kitfox.svg.SVGElement;
 import com.kitfox.svg.ShapeElement;
-import earcut4j.*;
 import java.awt.Color;
 import java.awt.Shape;
 import java.util.ArrayList;
@@ -47,7 +47,7 @@ public class MeshConverter {
      * @return The list of meshes, or an empty list if no meshes were created
      * @throws Exception If there is an issue with the SVG diagram
      */
-    public static List<ColoredMesh> convertDiagramToMeshes(SVGDiagram diagram) throws Exception {
+    public static List<ColoredMesh> SVGDiagramToColoredMeshes(SVGDiagram diagram) throws Exception {
         List<ColoredMesh> meshList = new ArrayList<>(); // Initialize list to store the resulting meshes
 
         SVGElement root = diagram.getRoot(); // Get the root element of the SVG diagram
@@ -95,7 +95,7 @@ public class MeshConverter {
                 }
 
                 geom = GeometryUtils.cleanAndValidate(geom); // Clean and validate the geometry
-                geometryToMeshes(geom, fillColor, meshList); // Convert geometry to meshes
+                meshList.addAll(geometryToColoredMeshList(geom, fillColor)); // Convert geometry to meshes
             } else if (strokeColor != null) { // Process stroked shapes as lines
                 if(coords == null || coords.length < 4){
                     continue;
@@ -122,7 +122,7 @@ public class MeshConverter {
                 }
 
                 buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
-                geometryToMeshes(buffered, strokeColor, meshList); // Convert buffered geometry to meshes
+                meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
             } else {
                 // Log a warning if the shape has neither fill nor stroke
                 System.out.println("[Warning] Shape has neither fill nor stroke.");
@@ -131,163 +131,76 @@ public class MeshConverter {
         return meshList; // Return the list of created meshes
     }
 
-    
     /**
-     * Recursively processes a Geometry object and converts it into a list of
-     * ColoredMesh objects. The Geometry object is expected to be a Polygon or
-     * a MultiPolygon. If it's a MultiPolygon, it iterates through each Polygon
-     * and calls createAndAddMesh on it. If it's a Polygon, it calls
-     * createAndAddMesh on it directly. If it's not a Polygon or a MultiPolygon,
-     * it logs a message and does nothing.
-     *
-     * This method is called from the SVG shape loop, and it processes the final
-     * geometry after all the transformations, such as buffering and cleaning.
-     * The geometry is expected to be valid and non-empty, or it will be ignored.
-     *
-     * @param geom The Geometry object to process.
-     * @param color The color to assign to the generated meshes.
-     * @param outMeshes The list to add the generated meshes to.
+     * Takes a JTS Geometry object and a color, and converts it into a list of
+     * ColoredMesh objects. The method processes the geometry as a whole, and
+     * will handle MultiPolygons and Polygons. If the input geometry is neither
+     * a Polygon nor a MultiPolygon, it is logged but otherwise ignored.
+     * <br>
+     * The method calls the polygonToColoredMesh method for each contained
+     * Polygon, and adds the resulting ColoredMesh objects to the returned
+     * list.
+     * 
+     * @param geom The Geometry object to convert.
+     * @param color The color to assign to the generated mesh.
+     * @return A list of ColoredMesh objects if the input is valid, otherwise an empty list.
      */
-    private static void geometryToMeshes(Geometry geom, Color color, List<ColoredMesh> outMeshes) {
-        // If it's a MultiPolygon, iterate each Polygon and recursively call
-        // this method to process each Polygon.
+    private static List<ColoredMesh> geometryToColoredMeshList(Geometry geom, Color color) {
+        
+        List<ColoredMesh> outMeshes = new ArrayList<>();
+
         if (geom instanceof MultiPolygon) {
             MultiPolygon mp = (MultiPolygon) geom;
             for (int i = 0; i < mp.getNumGeometries(); i++) {
-                Polygon p = (Polygon) mp.getGeometryN(i);
-                // Recursively call this method to process each Polygon.
-                geometryToMeshes(p, color, outMeshes);
+                try{
+                    outMeshes.add(new ColoredMesh((Polygon) mp.getGeometryN(i), color, GL20.GL_TRIANGLES));
+                } catch (IllegalArgumentException e){
+                    System.out.println("[Error] geometryToMeshes handling multipolygon: " + e.getMessage());
+                }
             }
         } else if (geom instanceof Polygon) { // If it's a Polygon, call createAndAddMesh to process it directly.
-            createAndAddMesh((Polygon) geom, color, outMeshes);
+            try{
+                outMeshes.add(new ColoredMesh((Polygon) geom, color, GL20.GL_TRIANGLES));
+            } catch (IllegalArgumentException e){
+                System.out.println("[Error] geometryToMeshes handling polygon: " + e.getMessage());
+            }
         } else { // If it's not a Polygon or a MultiPolygon, log a message and do nothing.
             // Could be lines or something else.
-            System.out.println("[Info] geometryToMeshes: not a polygon or multipolygon => " + geom);
+            System.out.println("[Warning] geometryToMeshes: not a polygon or multipolygon => " + geom);
         }
+
+        return outMeshes;
     }
 
-    
     /**
-     * Given a Polygon and a Color, convert the Polygon into a list of
-     * triangles and create a ColoredMesh from it. The Polygon is expected
-     * to be a valid, non-empty Polygon or MultiPolygon. The method will
-     * return early if the Polygon is empty or invalid. The method will
-     * log a warning if the Polygon has no fill nor stroke color.
+     * Converts an EarcutTriangulationResult into a Mesh.
      * 
-     * The method first extracts the exterior and interior rings from the
-     * Polygon. Then it converts them into an Earcut-friendly format, which
-     * is a list of coordinates and a list of hole indices. The exterior
-     * ring is the main set of coordinates, and each interior ring is a hole.
-     * Then it calls Earcut.earcut(...) with the list of coordinates and
-     * hole indices, and gets a list of indices from it. The method then
-     * converts the list of coordinates and indices into a Mesh, and creates
-     * a ColoredMesh from it and adds it to the outMeshes list.
+     * The EarcutTriangulationResult contains the triangulated vertices and indices.
+     * This method converts the List<Integer> to short[] or int[] for the indices,
+     * and the List<Double> to float[] for the vertices.
+     * Then it creates a new Mesh object with the triangulated mesh.
+     * The Mesh is configured with 2D vertices and indices.
      * 
-     * @param polygon The Polygon to process.
-     * @param color The color to assign to the generated meshes.
-     * @param outMeshes The list to add the generated meshes to.
+     * @param tr The EarcutTriangulationResult to convert.
+     * @return A Mesh object containing the triangulated mesh.
      */
-    private static void createAndAddMesh(Polygon polygon, Color c, List<ColoredMesh> outMeshes) {
-        // If empty or invalid
-        if (polygon.isEmpty()) return;
-
-        // Convert polygon (with holes) to an Earcut-friendly format
-        // 1) Exterior ring as the main set of coordinates
-        // 2) Each interior ring is a hole. We track where each hole starts in the coords list.
-        // Then call Earcut.earcut(...) with hole indices.
-
-        // Exterior
-        Coordinate[] exteriorCoords = polygon.getExteriorRing().getCoordinates();
-        // JTS typically closes rings (last coord == first). Earcut doesn't want the duplicated final vertex.
-        // We remove it so that Earcut doesn't get confused.
-        exteriorCoords = removeClosingCoordinate(exteriorCoords);
-
-        // Create a list to store the Earcut-friendly vertices
-        List<Double> earcutVertices = new ArrayList<>();
-        // Iterate through the exterior coordinates and add them to the list
-        // as x and y coordinates
-        for (Coordinate coord : exteriorCoords) {
-            earcutVertices.add(coord.x);
-            earcutVertices.add(coord.y);
-        }
-        
-        // We'll record hole start indices here
-        List<Integer> holes = new ArrayList<>();
-        
-        // Interiors
-        int numHoles = polygon.getNumInteriorRing();
-        int baseIndex = exteriorCoords.length; 
-        for (int i = 0; i < numHoles; i++) {
-            LineString holeLS = polygon.getInteriorRingN(i);
-            Coordinate[] holeCoords = holeLS.getCoordinates();
-            // JTS typically closes rings (last coord == first). Earcut doesn't want the duplicated final vertex.
-            // We remove it so that Earcut doesn't get confused.
-            holeCoords = removeClosingCoordinate(holeCoords);
-
-            // The hole starts at the current size of earcutVertices / 2
-            holes.add(baseIndex);
-            // Iterate through the interior ring coordinates and add them to the list
-            // as x and y coordinates
-            for (Coordinate cHole : holeCoords) {
-                earcutVertices.add(cHole.x);
-                earcutVertices.add(cHole.y);
-            }
-            baseIndex += holeCoords.length;
-        }
-
-        // Convert the List<Double> to double[]
-        double[] earcutVerticesArray = earcutVertices.stream().mapToDouble(Double::doubleValue).toArray();
-
-        // Convert the List<Integer> to int[]
-        int[] holesArray = holes.stream().mapToInt(Integer::intValue).toArray();
-
-        // Earcut triangulation
-        List<Integer> earcutIndices = Earcut.earcut(earcutVerticesArray, holesArray, 2);
-
+    public static Mesh triangulationResultToMesh(EarcutTriangulationResult tr) {
         // Convert the List<Integer> to short[] or int[] for indices
         // If you have more than 32767 vertices, you need int indices.
-        short[] indices = new short[earcutIndices.size()];
-        for (int i = 0; i < earcutIndices.size(); i++) {
-            indices[i] = earcutIndices.get(i).shortValue();
+        short[] indices = new short[tr.getEarcutIndices().size()];
+        for (int i = 0; i < tr.getEarcutIndices().size(); i++) {
+            indices[i] = tr.getEarcutIndices().get(i).shortValue();
         }
 
         // Convert the List<Double> to float[] for vertices
-        float[] vertices = new float[earcutVertices.size()];
-        for (int i = 0; i < earcutVertices.size(); i++) {
-            vertices[i] = earcutVertices.get(i).floatValue();
+        float[] vertices = new float[tr.getEarcutVertices().size()];
+        for (int i = 0; i < tr.getEarcutVertices().size(); i++) {
+            vertices[i] = tr.getEarcutVertices().get(i).floatValue();
         }
 
         Mesh mesh = new Mesh(true, vertices.length / 2, indices.length, new VertexAttribute(VertexAttributes.Usage.Position, 2, "a_position"));
         mesh.setVertices(vertices);
         mesh.setIndices(indices);
-
-        float r = c.getRed()   / 255f;
-        float g = c.getGreen() / 255f;
-        float b = c.getBlue()  / 255f;
-        float a = c.getAlpha() / 255f;
-
-        outMeshes.add(new ColoredMesh(mesh, r, g, b, a, GL20.GL_TRIANGLES));
-    }
-
-    
-    /**
-     * JTS Polygon and friends often close rings by duplicating the first coordinate as the last.
-     * This method removes that duplicate if it exists, returning a new Coordinate[] without it.
-     * If the coordinate array is too short or doesn't have a duplicate, the input is returned unchanged.
-     * @param coords The input coordinates to process
-     * @return The processed coordinates, or the original if no duplicate was found
-     */
-    private static Coordinate[] removeClosingCoordinate(Coordinate[] coords) {
-        if (coords.length > 1) {
-            Coordinate first = coords[0];
-            Coordinate last  = coords[coords.length - 1];
-            if (first.equals2D(last)) {
-                // Return a new array without the last coordinate
-                Coordinate[] trimmed = new Coordinate[coords.length - 1];
-                System.arraycopy(coords, 0, trimmed, 0, coords.length - 1);
-                return trimmed;
-            }
-        }
-        return coords;
+        return mesh;
     }
 }

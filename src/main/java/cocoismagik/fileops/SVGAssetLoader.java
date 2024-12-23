@@ -49,7 +49,7 @@ public class SVGAssetLoader {
                 Matrix4 projMatrix = getProjMatrix(diagram);
 
                 // Convert the loaded SVG diagram into a list of meshes
-                List<ColoredMesh> meshList = MeshConverter.convertDiagramToMeshes(diagram);
+                List<ColoredMesh> meshList = MeshConverter.SVGDiagramToColoredMeshes(diagram);
                 WheresAllTheData.coloredMeshesAdd(new ColoredMeshes(projMatrix, meshList));
             }
         } catch (Exception e) {
