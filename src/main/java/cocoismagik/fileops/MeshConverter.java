@@ -2,6 +2,7 @@ package cocoismagik.fileops;
 
 import cocoismagik.datastructures.ColoredMesh;
 import cocoismagik.datastructures.EarcutTriangulationResult;
+import cocoismagik.geometry.CoordinateArrayFactory;
 import cocoismagik.geometry.CoordinateGeometryFactory;
 import cocoismagik.geometry.GeometryUtils;
 import com.badlogic.gdx.graphics.GL20;
@@ -82,7 +83,7 @@ public class MeshConverter {
             Color fillColor = SVGUtils.getColor(shapeElem, SVGUtils.FILL_ATTR);
             Color strokeColor = SVGUtils.getColor(shapeElem, SVGUtils.STROKE_ATTR);
             float strokeWidth = SVGUtils.getStrokeWidth(shapeElem);
-            float[] coords = GeometryUtils.shapeToPolygon(awtShape); // Convert shape to polygon coordinates
+            float[] coords = CoordinateArrayFactory.shapeToPolygon(awtShape); // Convert shape to polygon coordinates
 
             if (fillColor != null) { // Process filled shapes
                 if (coords == null || coords.length < 6){
