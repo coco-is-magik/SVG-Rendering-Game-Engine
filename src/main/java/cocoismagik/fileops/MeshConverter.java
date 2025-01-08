@@ -83,7 +83,7 @@ public class MeshConverter {
             Color fillColor = SVGUtils.getColor(shapeElem, SVGUtils.FILL_ATTR);
             Color strokeColor = SVGUtils.getColor(shapeElem, SVGUtils.STROKE_ATTR);
             float strokeWidth = SVGUtils.getStrokeWidth(shapeElem);
-            float[] coords = CoordinateArrayFactory.shapeToPolygon(awtShape); // Convert shape to polygon coordinates
+            float[] coords = CoordinateArrayFactory.shapeToPolygonFloatArray(awtShape); // Convert shape to polygon coordinates
 
             if (fillColor != null) { // Process filled shapes
                 if (coords == null || coords.length < 6){
