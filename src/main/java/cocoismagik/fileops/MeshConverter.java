@@ -83,51 +83,55 @@ public class MeshConverter {
             Color fillColor = SVGUtils.getColor(shapeElem, SVGUtils.FILL_ATTR);
             Color strokeColor = SVGUtils.getColor(shapeElem, SVGUtils.STROKE_ATTR);
             float strokeWidth = SVGUtils.getStrokeWidth(shapeElem);
-            float[] coords = CoordinateArrayFactory.shapeToPolygonFloatArray(awtShape); // Convert shape to polygon coordinates
+            //float[] coords = CoordinateArrayFactory.shapeToPolygonFloatArray(awtShape); // Convert shape to polygon coordinates
+            List<float[]> coordsList = CoordinateArrayFactory.shapeToSubpathPolygons(awtShape); // Convert shape to subpath polygons
 
-            if (fillColor != null) { // Process filled shapes
-                if (coords == null || coords.length < 6){
-                    continue;
+            for (float[] coords : coordsList) {
+                if (fillColor != null) { // Process filled shapes
+                    if (coords == null || coords.length < 6){
+                        continue;
+                    }
+    
+                    Geometry geom = CoordinateGeometryFactory.polygonFromCoords(coords); // Convert coordinates to JTS polygon
+                    if(geom == null || geom.isEmpty()){
+                        continue;
+                    }
+    
+                    geom = GeometryUtils.cleanAndValidate(geom); // Clean and validate the geometry
+                    meshList.addAll(geometryToColoredMeshList(geom, fillColor)); // Convert geometry to meshes
+                } else if (strokeColor != null) { // Process stroked shapes as lines
+                    if(coords == null || coords.length < 4){
+                        continue;
+                    }
+    
+                    LineString line = CoordinateGeometryFactory.lineStringFromCoords(coords); // Convert coordinates to JTS line
+                    if(line == null || line.isEmpty()){
+                        continue;
+                    }
+    
+                    // Set up buffer parameters for stroking
+                    BufferParameters bp = new BufferParameters();
+                    bp.setEndCapStyle(BufferParameters.CAP_SQUARE);
+                    bp.setJoinStyle(BufferParameters.JOIN_MITRE);
+                    bp.setMitreLimit(10.0);
+                    bp.setQuadrantSegments(1); // Minimize rounding
+    
+                    // Buffer the line to create a polygonal representation
+                    BufferOp bufferOp = new BufferOp(line, bp);
+                    Geometry buffered = bufferOp.getResultGeometry(strokeWidth / 2.0);
+    
+                    if(buffered.isEmpty()){
+                        continue;
+                    }
+    
+                    buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
+                    meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
+                } else {
+                    // Log a warning if the shape has neither fill nor stroke
+                    System.out.println("[Warning] Shape has neither fill nor stroke.");
                 }
-
-                Geometry geom = CoordinateGeometryFactory.polygonFromCoords(coords); // Convert coordinates to JTS polygon
-                if(geom == null || geom.isEmpty()){
-                    continue;
-                }
-
-                geom = GeometryUtils.cleanAndValidate(geom); // Clean and validate the geometry
-                meshList.addAll(geometryToColoredMeshList(geom, fillColor)); // Convert geometry to meshes
-            } else if (strokeColor != null) { // Process stroked shapes as lines
-                if(coords == null || coords.length < 4){
-                    continue;
-                }
-
-                LineString line = CoordinateGeometryFactory.lineStringFromCoords(coords); // Convert coordinates to JTS line
-                if(line == null || line.isEmpty()){
-                    continue;
-                }
-
-                // Set up buffer parameters for stroking
-                BufferParameters bp = new BufferParameters();
-                bp.setEndCapStyle(BufferParameters.CAP_SQUARE);
-                bp.setJoinStyle(BufferParameters.JOIN_MITRE);
-                bp.setMitreLimit(10.0);
-                bp.setQuadrantSegments(1); // Minimize rounding
-
-                // Buffer the line to create a polygonal representation
-                BufferOp bufferOp = new BufferOp(line, bp);
-                Geometry buffered = bufferOp.getResultGeometry(strokeWidth / 2.0);
-
-                if(buffered.isEmpty()){
-                    continue;
-                }
-
-                buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
-                meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
-            } else {
-                // Log a warning if the shape has neither fill nor stroke
-                System.out.println("[Warning] Shape has neither fill nor stroke.");
             }
+            
         }
         return meshList; // Return the list of created meshes
     }
