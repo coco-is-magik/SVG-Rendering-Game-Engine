@@ -77,7 +77,6 @@ public class SVGUtils {
         list.add(elem);
 
         // Get the children of the element (if any)
-        @SuppressWarnings("unchecked")
         List<SVGElement> children = elem.getChildren(null);
         if (children != null) {
             // Recursively call this method on each of the children

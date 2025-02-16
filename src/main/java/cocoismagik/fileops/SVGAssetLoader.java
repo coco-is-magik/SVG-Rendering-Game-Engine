@@ -49,12 +49,17 @@ public class SVGAssetLoader {
                 Matrix4 projMatrix = getProjMatrix(diagram);
 
                 // Convert the loaded SVG diagram into a list of meshes
-                List<ColoredMesh> meshList = MeshConverter.SVGDiagramToColoredMeshes(diagram);
+                List<ColoredMesh> meshList;
+                try{
+                    meshList = MeshConverter.SVGDiagramToColoredMeshes(diagram);
+                } catch (Exception e){
+                    throw new Exception("[Error] Converting SVG diagram to colored mesh: " + e.getMessage());
+                }
                 WheresAllTheData.coloredMeshesAdd(new ColoredMeshes(projMatrix, meshList));
             }
         } catch (Exception e) {
             // Log any exceptions that occur during the SVG loading process
-            Gdx.app.error("MainMenuScreen", "Error loading SVG: " + e.getMessage(), e);
+            Gdx.app.error("MainMenuScreen", "Error loading SVG: " + e.getMessage());
         }
     }
 

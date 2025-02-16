@@ -1,5 +1,6 @@
 package cocoismagik.fileops;
 
+import cocoismagik.datastructures.SimpleBoundingBox;
 import cocoismagik.datastructures.ColoredMesh;
 import cocoismagik.datastructures.EarcutTriangulationResult;
 import cocoismagik.geometry.CoordinateArrayFactory;
@@ -15,6 +16,7 @@ import com.kitfox.svg.ShapeElement;
 import java.awt.Color;
 import java.awt.Shape;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.operation.buffer.BufferOp;
@@ -83,32 +85,97 @@ public class MeshConverter {
             Color fillColor = SVGUtils.getColor(shapeElem, SVGUtils.FILL_ATTR);
             Color strokeColor = SVGUtils.getColor(shapeElem, SVGUtils.STROKE_ATTR);
             float strokeWidth = SVGUtils.getStrokeWidth(shapeElem);
+            //printinfo
+            System.out.println("[Info] Found shape with fill: " + fillColor + ", stroke: " + strokeColor + ", stroke width: " + strokeWidth);
             //float[] coords = CoordinateArrayFactory.shapeToPolygonFloatArray(awtShape); // Convert shape to polygon coordinates
             List<float[]> coordsList = CoordinateArrayFactory.shapeToSubpathPolygons(awtShape); // Convert shape to subpath polygons
 
+            // Rolling geometry
+            Geometry currentUnion = null;      // accumulates subpaths for the "current letter"
+            SimpleBoundingBox currentBox = null; // bounding box for currentUnion
+
             for (float[] coords : coordsList) {
-                if (fillColor != null) { // Process filled shapes
+                // Build geometry for this subpath (polygon or buffered line)
+                Geometry subpathGeom;
+                if(fillColor != null){
                     if (coords == null || coords.length < 6){
                         continue;
                     }
-    
-                    Geometry geom = CoordinateGeometryFactory.polygonFromCoords(coords); // Convert coordinates to JTS polygon
-                    if(geom == null || geom.isEmpty()){
+                    subpathGeom = CoordinateGeometryFactory.polygonFromCoords(coords);
+                } else if (strokeColor != null){
+                    if (coords == null || coords.length < 4){
                         continue;
                     }
-    
-                    geom = GeometryUtils.cleanAndValidate(geom); // Clean and validate the geometry
-                    meshList.addAll(geometryToColoredMeshList(geom, fillColor)); // Convert geometry to meshes
-                } else if (strokeColor != null) { // Process stroked shapes as lines
-                    if(coords == null || coords.length < 4){
-                        continue;
+                    subpathGeom = CoordinateGeometryFactory.lineStringFromCoords(coords);
+                } else {
+                    System.out.println("[Warning] Shape has neither fill nor stroke, skipping.");
+                    continue;
+                }
+                if (subpathGeom == null || subpathGeom.isEmpty()) {
+                    continue;
+                }
+
+                // box for subpath
+                SimpleBoundingBox subpathBox = new SimpleBoundingBox(coords);
+
+                if (currentUnion == null) {
+                    System.out.println("[Info] Found first subpath in shape");
+                    // first subpath in this shape
+                    currentUnion = subpathGeom;
+                    currentBox = subpathBox;
+                } else {
+                    // check if subpath is contained in the rolling bounding box
+                    if (currentBox.contains(subpathBox)) {
+                        System.out.println("[Info] Subpath is contained in rolling bounding box");
+                        // They belong to the same shape so add to union
+                        try {
+                            currentUnion = currentUnion.union(subpathGeom);
+                        } catch (Exception e) {
+                            throw new Exception("[Error] Failed to union geometries: " + e.getMessage());
+                        }
+                        // dont need to expand box if subpath is wholly contained
+                    } else {
+                        System.out.println("[Info] Subpath is not contained in rolling bounding box");
+                        // finalize the old union => convert to mesh
+                        if(fillColor != null){
+                            currentUnion = GeometryUtils.cleanAndValidate(currentUnion); // Clean and validate the geometry
+                            meshList.addAll(geometryToColoredMeshList(currentUnion, fillColor)); // Convert geometry to meshes
+                        } else if (strokeColor != null) {
+                            // Set up buffer parameters for stroking
+                            BufferParameters bp = new BufferParameters();
+                            bp.setEndCapStyle(BufferParameters.CAP_SQUARE);
+                            bp.setJoinStyle(BufferParameters.JOIN_MITRE);
+                            bp.setMitreLimit(10.0);
+                            bp.setQuadrantSegments(1); // Minimize rounding
+            
+                            // Buffer the line to create a polygonal representation
+                            BufferOp bufferOp = new BufferOp(currentUnion, bp);
+                            Geometry buffered = bufferOp.getResultGeometry(strokeWidth / 2.0);
+            
+                            if(buffered.isEmpty()){
+                                continue;
+                            }
+            
+                            buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
+                            meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
+                        } else {
+                            // Log a warning if the shape has neither fill nor stroke
+                            System.out.println("[Warning] Shape has neither fill nor stroke, but subpath processed anyway!");
+                        }
+
+                        // start a new union
+                        currentUnion = subpathGeom;
+                        currentBox = subpathBox;
                     }
-    
-                    LineString line = CoordinateGeometryFactory.lineStringFromCoords(coords); // Convert coordinates to JTS line
-                    if(line == null || line.isEmpty()){
-                        continue;
-                    }
-    
+                }
+            }
+            //if we dont convert the final union nothing renders
+            if (currentUnion != null && !currentUnion.isEmpty()) {
+                // convert that union to a mesh
+                if(fillColor != null){
+                    currentUnion = GeometryUtils.cleanAndValidate(currentUnion); // Clean and validate the geometry
+                    meshList.addAll(geometryToColoredMeshList(currentUnion, fillColor)); // Convert geometry to meshes
+                } else if (strokeColor != null) {
                     // Set up buffer parameters for stroking
                     BufferParameters bp = new BufferParameters();
                     bp.setEndCapStyle(BufferParameters.CAP_SQUARE);
@@ -117,7 +184,7 @@ public class MeshConverter {
                     bp.setQuadrantSegments(1); // Minimize rounding
     
                     // Buffer the line to create a polygonal representation
-                    BufferOp bufferOp = new BufferOp(line, bp);
+                    BufferOp bufferOp = new BufferOp(currentUnion, bp);
                     Geometry buffered = bufferOp.getResultGeometry(strokeWidth / 2.0);
     
                     if(buffered.isEmpty()){
@@ -128,11 +195,11 @@ public class MeshConverter {
                     meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
                 } else {
                     // Log a warning if the shape has neither fill nor stroke
-                    System.out.println("[Warning] Shape has neither fill nor stroke.");
+                    System.out.println("[Warning] Shape has neither fill nor stroke, but subpath processed anyway!");
                 }
             }
-            
         }
+        System.out.println(Arrays.toString(meshList.toArray()));
         return meshList; // Return the list of created meshes
     }
 

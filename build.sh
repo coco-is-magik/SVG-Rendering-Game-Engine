@@ -47,6 +47,13 @@ for jar in $LIB_DIR/*.jar; do
     fi
 done
 
+# Remove any META-INF directories (and their manifests) extracted from the libraries
+find $BIN_DIR -type d -iname "META-INF" -exec rm -rf {} +
+
+# Remove any module descriptor files that could trigger module mode
+find $BIN_DIR -type f -name "module-info.class" -delete
+find $BIN_DIR -type f -name "module-info.java" -delete
+
 # 2. Compile the Java files against the extracted classes
 javac -d $BIN_DIR -sourcepath $SRC_DIR -cp "$BIN_DIR" $(find $SRC_DIR -name "*.java")
 if [ $? -ne 0 ]; then
