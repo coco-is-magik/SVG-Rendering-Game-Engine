@@ -84,6 +84,10 @@ public class ColorParser {
      * @return A Color object representing the parsed color.
      */
     private static Color parseHexColor(String hex) {
+        if (hex == null || !hex.startsWith("#")) {
+            throw new IllegalArgumentException("Hex color must start with '#' and be non-null.");
+        }
+
         // Remove the leading '#' character from the hex string
         hex = hex.substring(1); 
         
@@ -97,12 +101,45 @@ public class ColorParser {
             // Expand each component to a two-digit format by repeating the character
             hex = "" + r + r + g + g + b + b;
         }
+
+        if (hex.length() == 4) {
+            // Extract the individual red, green, and blue components as characters
+            char r = hex.charAt(0);
+            char g = hex.charAt(1);
+            char b = hex.charAt(2);
+            char a = hex.charAt(3);
+            
+            // Expand each component to a two-digit format by repeating the character
+            // Note: In Java’s Color(int rgba, boolean hasAlpha) constructor, the bits are interpreted as
+            // 0xAARRGGBB (alpha in the top 8 bits, then red, green, and blue).
+            hex = "" + a + a + r + r + g + g + b + b;
+        }
         
-        // Parse the expanded six-digit hex string to an integer, which represents the RGB value
-        int rgb = Integer.parseInt(hex, 16);
-        
-        // Create and return a new Color object using the parsed integer value
-        return new Color(rgb);
+        if (hex.length() == 6) {
+            // Parse the six-digit hex string as an integer (RGB only)
+            int rgb = Integer.parseInt(hex, 16);
+            return new Color(rgb);
+        } else if (hex.length() == 8) {
+            // Parse the eight-digit hex string as an unsigned integer (RGBA)
+            // Using parseUnsignedInt to correctly handle values > Integer.MAX_VALUE
+            // hex is RRGGBBAA
+            int c = Integer.parseUnsignedInt(hex, 16);
+            
+            // Extract the bytes in RRGGBBAA order
+            int r = (c >>> 24) & 0xFF;
+            int g = (c >>> 16) & 0xFF;
+            int b = (c >>>  8) & 0xFF;
+            int a =  c         & 0xFF;
+
+            // Reassemble into AARRGGBB for Java's Color constructor
+            int argb = ((a & 0xFF) << 24)
+                    | ((r & 0xFF) << 16)
+                    | ((g & 0xFF) <<  8)
+                    |  (b & 0xFF);
+            return new Color(argb, true);
+        } else {
+            throw new IllegalArgumentException("Invalid hex color length: " + hex.length());
+        }
     }
 
     /**

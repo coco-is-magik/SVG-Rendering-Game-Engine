@@ -32,6 +32,8 @@ public class SVGAssetLoader {
             FileHandle svgFile = Gdx.files.internal(svgPath);
             // Read the SVG file content into a string
             String svgContent = svgFile.readString();
+            //Validate the SVG content
+            svgContent = SVGUtils.validateSvg(svgContent);
 
             // Create an SVGUniverse to manage the SVG diagrams
             SVGUniverse universe = new SVGUniverse();
@@ -53,12 +55,14 @@ public class SVGAssetLoader {
                 try{
                     meshList = MeshConverter.SVGDiagramToColoredMeshes(diagram);
                 } catch (Exception e){
+                    e.printStackTrace();
                     throw new Exception("[Error] Converting SVG diagram to colored mesh: " + e.getMessage());
                 }
                 WheresAllTheData.coloredMeshesAdd(new ColoredMeshes(projMatrix, meshList));
             }
         } catch (Exception e) {
             // Log any exceptions that occur during the SVG loading process
+            //e.printStackTrace();
             Gdx.app.error("MainMenuScreen", "Error loading SVG: " + e.getMessage());
         }
     }
@@ -95,6 +99,8 @@ public class SVGAssetLoader {
             // and (width, height) is the size of the viewbox
             returnMatrix4 = new Matrix4().setToOrtho2D(x, y + height, width, -height);
         } else {
+            // Log this
+            System.out.println("[Warning] No viewbox found in SVG diagram.");
             // If there is no viewbox, use the width and height of the diagram
             // This is a fallback, so that the diagram is still rendered, but will not be
             // positioned correctly on the screen
@@ -103,6 +109,7 @@ public class SVGAssetLoader {
             returnMatrix4 = new Matrix4().setToOrtho2D(0, 0, width, height);
         }
 
+        System.out.println("[Info] Viewbox: " + viewRect);
         return returnMatrix4;
     }
 }

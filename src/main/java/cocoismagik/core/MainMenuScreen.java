@@ -10,6 +10,7 @@ public class MainMenuScreen extends ScreenAdapter {
 
     String testPath = "assets/basic_test.svg";
     String placeholderPath = "assets/bitmap.svg";
+    String circlesPath = "assets/circles.svg";
 
     @Override
     public void show() {
@@ -17,7 +18,7 @@ public class MainMenuScreen extends ScreenAdapter {
         RenderLogic.shaderInitialization();
 
         // Load assets
-        SVGAssetLoader.loadSvgAsset(placeholderPath);
+        SVGAssetLoader.loadSvgAsset(circlesPath);
     }
 
     @Override

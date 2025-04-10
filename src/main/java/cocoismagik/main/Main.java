@@ -10,7 +10,7 @@ public class Main {
         // Configure and launch the application
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
         config.setTitle("Untitled Game");
-        config.setWindowedMode(800, 600);
+        //config.setWindowedMode(800, 600);
         new Lwjgl3Application(new ApplicationListener(), config);
     }
 }
