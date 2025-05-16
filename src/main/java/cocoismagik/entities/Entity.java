@@ -1,0 +1,102 @@
+package cocoismagik.entities;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.glutils.ShaderProgram;
+import com.badlogic.gdx.math.Matrix4;
+import com.badlogic.gdx.math.Rectangle;
+import cocoismagik.datastructures.ColoredMesh;
+import cocoismagik.datastructures.ColoredMeshes;
+import cocoismagik.datastructures.WheresAllTheData;
+import cocoismagik.fileops.SVGAssetLoader;
+
+public abstract class Entity {
+
+    protected int layer; //dictates order, lower number draws first (or underneath higher numbered entities)
+    protected Rectangle viewbox;
+    protected float width; //desired dimensions of entity as it appears on screen
+    protected float height;
+    protected String assetFilePath;
+    protected ColoredMeshes coloredMeshes;
+
+    public Entity(String assetFilePath, int layer) throws IllegalArgumentException {
+        this.assetFilePath = assetFilePath;
+        this.layer = layer;
+        // SVGAssetLoader pipeline goes here
+        coloredMeshes = SVGAssetLoader.loadSvgAsset(assetFilePath);
+        if (coloredMeshes == null) {
+            Gdx.app.error("Entity",
+                "Aborting entity creation. Failed to load SVG asset: " + assetFilePath);
+            throw new IllegalArgumentException(
+                "Failed loading SVG asset: " + assetFilePath
+            );
+        }
+
+        // derive the logical size from the projection matrix
+        // M00 holds the view‐width scale, M11 the (negative) view‐height scale
+        float projW = coloredMeshes.projMatrix4.val[Matrix4.M00];
+        float projH = Math.abs(coloredMeshes.projMatrix4.val[Matrix4.M11]);
+
+        this.width  = projW;
+        this.height = projH;
+        // start at origin; callers can reposition or resize via setters
+        this.viewbox = new Rectangle(0, 0, projW, projH);
+
+        // register for rendering
+        WheresAllTheData.addEntity(this);
+    }
+
+    /**
+     * Renders the entity using the provided shader program.
+     * <p>
+     * This method sets the necessary projection matrix and color uniforms
+     * for the shader program, enabling it to correctly transform and color
+     * the vertices of the meshes associated with this entity. Each mesh in
+     * the entity's collection is rendered with the given shader and its
+     * respective render mode.
+     * <p>
+     * Assumes that shader.bind() has already been called.
+     *
+     * @param shader The shader program used to render the entity's meshes.
+     */
+    public void render(ShaderProgram shader){
+
+        // Set the projection matrix uniform inside the shader program
+        // This is necessary because the shader program needs to know how
+        // to transform the vertices of the mesh into the correct position
+        // on the screen.
+        shader.setUniformMatrix("u_projTrans", coloredMeshes.projMatrix4);
+
+        // Loop through each mesh in the list of meshes
+        // and render it using the custom shader program
+        for (ColoredMesh cm : coloredMeshes.cMeshes) {
+            // If the shader just takes a_position, might not need any uniforms
+            // This is because the shader program can get the position of the
+            // vertices directly from the mesh.
+            shader.setUniformf("u_color", cm.r, cm.g, cm.b, cm.a);
+            cm.mesh.render(shader, cm.renderMode);
+        }
+    }
+
+    public int getLayer(){
+        return layer;
+    }
+
+    public void removeSelf(){
+        WheresAllTheData.removeEntity(this);
+    }
+
+    protected void clearColoredMeshes(){
+        for(ColoredMesh m : coloredMeshes .cMeshes) {
+                m.mesh.dispose();
+            }
+            coloredMeshes .cMeshes.clear();
+    }
+
+    public void dispose(){
+        if (coloredMeshes != null) {
+            clearColoredMeshes();
+            coloredMeshes = null;
+        }
+    }
+    
+}

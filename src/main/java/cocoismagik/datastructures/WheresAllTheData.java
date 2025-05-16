@@ -1,54 +1,45 @@
 package cocoismagik.datastructures;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
+import cocoismagik.entities.Entity;
+
 public class WheresAllTheData {
-    private WheresAllTheData(){}
+    private WheresAllTheData() {}
 
-    private static List<ColoredMeshes> coloredMeshes = new ArrayList<>();
+    private static final List<Entity> activeEntities = new ArrayList<>();
 
     /**
-     * Adds a ColoredMeshes object to the master list of colored meshes.
-     * <p>
-     * The ColoredMeshes object is added to the end of the list, and the list
-     * is not sorted in any particular order.
-     * <p>
-     * This method is used by the SVGAssetLoader class after it has successfully loaded
-     * an SVG asset and converted it into a list of colored meshes.
-     * @param cm The ColoredMeshes object to add to the master list.
+     * Adds an entity to the global list and keeps it sorted by layer.
      */
-    public static void coloredMeshesAdd(ColoredMeshes cm){
-        coloredMeshes.add(cm);
+    public static void addEntity(Entity e) {
+        activeEntities.add(e);
+        activeEntities.sort(Comparator.comparingInt(Entity::getLayer));
     }
 
     /**
-     * Clears and disposes of all ColoredMeshes objects in the master list.
-     * <p>
-     * This method iterates through each ColoredMeshes object, disposing of
-     * each contained ColoredMesh's mesh and then clearing the list of ColoredMeshes.
-     * Finally, the master list itself is cleared, releasing all resources.
+     * Removes an entity from the global list.
      */
-    public static void coloredMeshesClear(){
-        for(ColoredMeshes cm : coloredMeshes){
-            for(ColoredMesh m : cm.cMeshes) {
-                m.mesh.dispose();
-            }
-            cm.cMeshes.clear();
+    public static void removeEntity(Entity e) {
+        activeEntities.remove(e);
+    }
+
+    /**
+     * Retrieves the list of active entities (sorted by layer).
+     */
+    public static List<Entity> getActiveEntities() {
+        return activeEntities;
+    }
+
+    /**
+     * Clears all entities and disposes them.
+     */
+    public static void clearAll() {
+        for (Entity e : new ArrayList<>(activeEntities)) {
+            e.dispose();
         }
-        coloredMeshes.clear();
-    }
-
-    /**
-     * Retrieves the master list of ColoredMeshes objects.
-     * <p>
-     * This method returns a reference to the internal list of ColoredMeshes,
-     * allowing external access to the collection of loaded colored meshes
-     * for rendering or other operations.
-     * 
-     * @return The list of ColoredMeshes objects.
-     */
-    public static List<ColoredMeshes> coloredMeshesGet(){
-        return coloredMeshes;
+        activeEntities.clear();
     }
 }

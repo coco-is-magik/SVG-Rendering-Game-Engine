@@ -1,7 +1,7 @@
 package cocoismagik.core;
 
 import cocoismagik.datastructures.WheresAllTheData;
-import cocoismagik.fileops.SVGAssetLoader;
+import cocoismagik.entities.SpriteEntity;
 import cocoismagik.rendering.RenderLogic;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ScreenAdapter;
@@ -18,7 +18,12 @@ public class MainMenuScreen extends ScreenAdapter {
         RenderLogic.shaderInitialization();
 
         // Load assets
-        SVGAssetLoader.loadSvgAsset(circlesPath);
+        //SVGAssetLoader.loadSvgAsset(circlesPath);
+        try{
+            SpriteEntity test = new SpriteEntity(circlesPath, 0);
+        } catch (IllegalArgumentException e){
+            System.out.println(e.getMessage());
+        }
     }
 
     @Override
@@ -51,7 +56,7 @@ public class MainMenuScreen extends ScreenAdapter {
         RenderLogic.deallocateShader();
 
         // Clear the list of meshes
-        WheresAllTheData.coloredMeshesClear();
+        WheresAllTheData.clearAll();
     }
 }
 

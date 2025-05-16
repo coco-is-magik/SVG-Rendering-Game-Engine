@@ -2,7 +2,6 @@ package cocoismagik.fileops;
 
 import cocoismagik.datastructures.ColoredMesh;
 import cocoismagik.datastructures.ColoredMeshes;
-import cocoismagik.datastructures.WheresAllTheData;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.math.Matrix4;
@@ -24,7 +23,7 @@ public class SVGAssetLoader {
      * 
      * @param svgPath The path to the SVG asset, relative to the assets directory
      */
-    public static void loadSvgAsset(String svgPath) {
+    public static ColoredMeshes loadSvgAsset(String svgPath) {
         // Attempt to load the SVG file
         try {
             // Get a file handle to the SVG file located in the assets directory
@@ -58,13 +57,15 @@ public class SVGAssetLoader {
                     e.printStackTrace();
                     throw new Exception("[Error] Converting SVG diagram to colored mesh: " + e.getMessage());
                 }
-                WheresAllTheData.coloredMeshesAdd(new ColoredMeshes(projMatrix, meshList));
+                return new ColoredMeshes(projMatrix, meshList);
+                //WheresAllTheData.coloredMeshesAdd(new ColoredMeshes(projMatrix, meshList));
             }
         } catch (Exception e) {
             // Log any exceptions that occur during the SVG loading process
             //e.printStackTrace();
             Gdx.app.error("MainMenuScreen", "Error loading SVG: " + e.getMessage());
         }
+        return null;
     }
 
     /**

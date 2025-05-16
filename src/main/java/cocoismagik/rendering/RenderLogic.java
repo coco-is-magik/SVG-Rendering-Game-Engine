@@ -1,8 +1,7 @@
 package cocoismagik.rendering;
 
-import cocoismagik.datastructures.ColoredMesh;
-import cocoismagik.datastructures.ColoredMeshes;
 import cocoismagik.datastructures.WheresAllTheData;
+import cocoismagik.entities.Entity;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
@@ -51,10 +50,13 @@ public class RenderLogic {
     }
 
     /**
-     * Renders the scene by setting the background color, clearing previous content,
-     * and drawing all colored meshes using a custom shader program.
+     * Clears the screen of any previous content, sets the screen background color
+     * to black, and renders all active entities using the custom shader program.
+     * <p>
+     * This method should be called every frame to ensure that all active entities
+     * are rendered correctly.
      *
-     * @param delta The time elapsed since the last frame was rendered, used for animations and time-based updates.
+     * @param delta The time elapsed since the last frame, in seconds
      */
     public static void render(float delta) {
         // Set the screen background color to black
@@ -66,22 +68,8 @@ public class RenderLogic {
         // Activate the custom shader program
         shader.bind();
 
-        for (ColoredMeshes meshList : WheresAllTheData.coloredMeshesGet()) {
-            // Set the projection matrix uniform inside the shader program
-            // This is necessary because the shader program needs to know how
-            // to transform the vertices of the mesh into the correct position
-            // on the screen.
-            shader.setUniformMatrix("u_projTrans", meshList.projMatrix4);
-
-            // Loop through each mesh in the list of meshes
-            // and render it using the custom shader program
-            for (ColoredMesh cm : meshList.cMeshes) {
-                // If your shader just takes a_position, you might not need any uniforms
-                // This is because the shader program can get the position of the
-                // vertices directly from the mesh.
-                shader.setUniformf("u_color", cm.r, cm.g, cm.b, cm.a);
-                cm.mesh.render(shader, cm.renderMode);
-            }
+        for (Entity e : WheresAllTheData.getActiveEntities()) {
+            e.render(shader);
         }
     }
 }
