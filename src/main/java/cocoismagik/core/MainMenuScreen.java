@@ -21,6 +21,8 @@ public class MainMenuScreen extends ScreenAdapter {
         //SVGAssetLoader.loadSvgAsset(circlesPath);
         try{
             SpriteEntity test = new SpriteEntity(circlesPath, 0);
+            test.scale(0.5f, 1.0f);
+            //test.translate(100, 100);
         } catch (IllegalArgumentException e){
             System.out.println(e.getMessage());
         }

@@ -77,6 +77,38 @@ public abstract class Entity {
         }
     }
 
+    protected void adjustViewbox(Matrix4 transform) {
+        this.viewbox.x += transform.val[Matrix4.M03];
+        this.viewbox.y += transform.val[Matrix4.M13];
+        this.viewbox.width *= transform.val[Matrix4.M00];
+        this.viewbox.height *= transform.val[Matrix4.M11];
+    }
+
+    public void translate(int x, int y){
+        Matrix4 transform = new Matrix4();
+        transform.translate(x, y, 0); // translate by 10 units along X, 20 units along Y, and 0 units along Z
+        adjustViewbox(transform);
+        coloredMeshes.projMatrix4.mul(transform);
+    }
+
+    public void scale(float s){
+        Matrix4 transform = new Matrix4();
+        transform.scale(s, s, 0); // translate by 10 units along X, 20 units along Y, and 0 units along Z
+        adjustViewbox(transform);
+        coloredMeshes.projMatrix4.mul(transform);
+    }
+
+    public void scale(float x, float y){
+        Matrix4 transform = new Matrix4();
+        transform.scale(x, y, 0); // translate by 10 units along X, 20 units along Y, and 0 units along Z
+        adjustViewbox(transform);
+        coloredMeshes.projMatrix4.mul(transform);
+    }
+
+    public boolean overlaps(float x, float y) {
+        return this.viewbox.contains(x, y);
+    }
+
     public int getLayer(){
         return layer;
     }
