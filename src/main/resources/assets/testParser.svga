@@ -1,0 +1,37 @@
+# testParser.svga: Comprehensive valid cases for every rule
+
+# ─── Frame 2: simple translate ───
+poly1 translate 10 20
+
+# ─── Frame 3: multiple transforms (order: skewX, skewY, scale) ───
+poly1 skewX 30
+poly1 skewY -15
+poly1 scale 1.5 0.5
+
+# ─── Frame 4: rotate boundary and reset ───
+poly1 rotate 359 0.0 0.0
+poly1 reset
+
+# ─── Frame 5: apply to all polygons ───
+all translate -5.5 3.1415
+all scale 2 2
+
+# ─── Frame 6: skew on all ───
+all skewX 45
+all skewY 10
+
+# ─── Frame 7: edit explicit 5-point polygon ───
+ball edit < 
+  e,e   a1.0,a-2.5   m0.5,e   e,m2   a3,a3
+>
+
+# ─── Frame 8: edit short form (1st point) on “star” ───
+star edit < a2.5,a0 >
+
+# ─── Frame 9: combined transforms on leg_left ───
+leg_left rotate 180 -1 1
+leg_left scale 0.75 0.75
+leg_left translate 0 -5
+
+# ─── Frame 10: scale using scientific notation ───
+poly1 scale 1e2 3E-1

@@ -1,8 +1,12 @@
 package cocoismagik.core;
 
+import cocoismagik.datastructures.AnimatedSVG;
 import cocoismagik.datastructures.WheresAllTheData;
 import cocoismagik.entities.SpriteEntity;
 import cocoismagik.rendering.RenderLogic;
+
+import java.io.IOException;
+
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.ScreenAdapter;
 
@@ -22,9 +26,11 @@ public class MainMenuScreen extends ScreenAdapter {
         try{
             SpriteEntity test = new SpriteEntity(circlesPath, 0);
             test.scale(0.5f, 1.0f);
-            //test.translate(100, 100);
-        } catch (IllegalArgumentException e){
-            System.out.println(e.getMessage());
+            test.translate(0, 100);
+            AnimatedSVG testAnim = new AnimatedSVG("assets/testParser.svga");
+            //System.out.println(testAnim.getRawContent());
+        } catch (IllegalArgumentException | IOException e){
+            System.out.println("[Error] " + e.getMessage());
         }
     }
 
