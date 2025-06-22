@@ -13,6 +13,7 @@ public class AnimatedSVG {
         FileHandle svgFile = Gdx.files.internal(path);
         // Read the SVG file content into a string
         this.rawContent = svgFile.readString();
+        System.out.println("[Info] Validating animation: " + path);
         AnimFileUtils.validateAnimation(this.rawContent);
     }
 

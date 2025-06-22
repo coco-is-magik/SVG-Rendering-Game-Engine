@@ -45,17 +45,17 @@ public class AnimFileUtils {
 
             // Skip blank lines and comments
             if (line.isEmpty() || line.startsWith("#")) {
-                System.out.println("Skipping line " + (i+1) + ": " + originalLine);
+                System.out.println("[Info] Skipping line " + (i+1) + ": " + originalLine);
                 i++;
                 continue;
             }
 
             // We have a non-blank, non-comment line; process it
-            System.out.println("Processing line " + (i+1) + ": " + line);
+            System.out.println("[Info] Processing line " + (i+1) + ": " + line);
             String[] tokens = line.split("\\s+", 3);
             if (tokens.length < 2) {
-                System.err.println("Line " + (i+1) + " error: must have at least a target and a transform type");
-                throw new IllegalArgumentException("Line " + (i+1) + ": must have at least a target and a transform type");
+                System.err.println("[Error] Line " + (i+1) + " error: must have at least a target and a transform type");
+                throw new IllegalArgumentException("[Error] Line " + (i+1) + ": must have at least a target and a transform type");
             }
 
             String target = tokens[0];
@@ -94,11 +94,11 @@ public class AnimFileUtils {
                     System.err.println("Line " + (i+1) + " error: unknown transform type \"" + ttype + "\"");
                     throw new IllegalArgumentException("Line " + (i+1) + ": unknown transform type \"" + ttype + "\"");
             }
-            System.out.println("Validated line " + (i+1) + ": " + line);
+            System.out.println("[Info] Validated line " + (i+1) + ": " + line);
             i++;
         }
 
-        System.out.println("Animation content validated successfully");
+        System.out.println("[Info] Animation content validated successfully");
         return content;
     }
 
