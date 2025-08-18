@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 2 2" width="200" height="200">
+  <polygon id="square"
+           points="-1,-1 1,-1 1,1 -1,1"
+           fill="#FF0000FF"
+           stroke="#000000FF"
+           stroke-width="0.05"/>
+</svg>

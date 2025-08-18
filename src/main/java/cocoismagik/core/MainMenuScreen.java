@@ -1,6 +1,5 @@
 package cocoismagik.core;
 
-import cocoismagik.datastructures.AnimatedSVG;
 import cocoismagik.datastructures.WheresAllTheData;
 import cocoismagik.entities.SpriteEntity;
 import cocoismagik.rendering.RenderLogic;
@@ -15,6 +14,9 @@ public class MainMenuScreen extends ScreenAdapter {
     String testPath = "assets/basic_test.svg";
     String placeholderPath = "assets/bitmap.svg";
     String circlesPath = "assets/circles.svg";
+    String noAnim = "";
+    String squarePath = "assets/square.svg";
+    String rotateAnim = "assets/rotate_test.svga";
 
     @Override
     public void show() {
@@ -24,11 +26,11 @@ public class MainMenuScreen extends ScreenAdapter {
         // Load assets
         //SVGAssetLoader.loadSvgAsset(circlesPath);
         try{
-            SpriteEntity test = new SpriteEntity(circlesPath, 0);
+            SpriteEntity test = new SpriteEntity(circlesPath, noAnim, 0);
             test.scale(0.5f, 1.0f);
-            test.translate(0, 100);
-            AnimatedSVG testAnim = new AnimatedSVG("assets/testParser.svga");
-            //System.out.println(testAnim.getRawContent());
+            test.translate(0, 50);
+            SpriteEntity square = new SpriteEntity(squarePath, rotateAnim, 0);
+            square.translate(50, 25);
         } catch (IllegalArgumentException | IOException e){
             System.out.println("[Error] " + e.getMessage());
         }

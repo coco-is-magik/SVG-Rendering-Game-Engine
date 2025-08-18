@@ -1,9 +1,16 @@
 package cocoismagik.entities;
 
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Mesh;
 import com.badlogic.gdx.graphics.glutils.ShaderProgram;
 import com.badlogic.gdx.math.Matrix4;
 import com.badlogic.gdx.math.Rectangle;
+import cocoismagik.datastructures.AnimInstruction;
+import cocoismagik.datastructures.AnimatedSVG;
 import cocoismagik.datastructures.ColoredMesh;
 import cocoismagik.datastructures.ColoredMeshes;
 import cocoismagik.datastructures.WheresAllTheData;
@@ -16,9 +23,15 @@ public abstract class Entity {
     protected float width; //desired dimensions of entity as it appears on screen
     protected float height;
     protected String assetFilePath;
+    protected String animationFilePath;
     protected ColoredMeshes coloredMeshes;
+    protected ColoredMeshes animatedColoredMeshes;
+    protected AnimatedSVG animationFile;
+    protected int currentFrame = 0;
+    
 
-    public Entity(String assetFilePath, int layer) throws IllegalArgumentException {
+    public Entity(String assetFilePath, String animationFilePath, int layer) throws IllegalArgumentException, IOException {
+        this.animationFilePath = animationFilePath;
         this.assetFilePath = assetFilePath;
         this.layer = layer;
         // SVGAssetLoader pipeline goes here
@@ -30,7 +43,6 @@ public abstract class Entity {
                 "Failed loading SVG asset: " + assetFilePath
             );
         }
-
         // derive the logical size from the projection matrix
         // M00 holds the view‐width scale, M11 the (negative) view‐height scale
         float projW = coloredMeshes.projMatrix4.val[Matrix4.M00];
@@ -40,6 +52,18 @@ public abstract class Entity {
         this.height = projH;
         // start at origin; callers can reposition or resize via setters
         this.viewbox = new Rectangle(0, 0, projW, projH);
+
+        // Load the animation file
+        if(animationFilePath != null && !animationFilePath.isEmpty()) {
+            animationFile = new AnimatedSVG(animationFilePath);
+            List<ColoredMesh> copyList = new ArrayList<>();
+            for (ColoredMesh cm : coloredMeshes.cMeshes) {
+                copyList.add(cm.copy(cm));
+            }
+            animatedColoredMeshes = new ColoredMeshes(coloredMeshes.projMatrix4, copyList);
+        } else {
+            animationFile = null;
+        }
 
         // register for rendering
         WheresAllTheData.addEntity(this);
@@ -66,9 +90,48 @@ public abstract class Entity {
         // on the screen.
         shader.setUniformMatrix("u_projTrans", coloredMeshes.projMatrix4);
 
+        // Reset the frames if its frame 0 again
+        if(animationFile != null && currentFrame <= 0) {
+            List<ColoredMesh> copyList = new ArrayList<>();
+            for (ColoredMesh cm : coloredMeshes.cMeshes) {
+                copyList.add(cm.copy(cm));
+            }
+
+            //Make sure we dont leak
+            for(ColoredMesh m : animatedColoredMeshes.cMeshes) {
+                m.mesh.dispose();
+            }
+            animatedColoredMeshes.cMeshes.clear();
+
+            // Reset
+            animatedColoredMeshes = new ColoredMeshes(coloredMeshes.projMatrix4, copyList);
+        }
+
         // Loop through each mesh in the list of meshes
         // and render it using the custom shader program
-        for (ColoredMesh cm : coloredMeshes.cMeshes) {
+        for (ColoredMesh cm : (animationFile != null && currentFrame > 0) ? animatedColoredMeshes.cMeshes : coloredMeshes.cMeshes) {
+            // First calculate the animation, if any
+            if(animationFile != null) {
+
+                // Get the current instructions
+                for(Map<String, AnimInstruction> instructions : animationFile.getInstructionsForFrame(currentFrame)) {
+                    // Match whatever applies to this mesh
+                    if(currentFrame > 0 && (instructions.containsKey(cm.label) || instructions.containsKey("all"))){
+                        String key = (instructions.containsKey(cm.label)) ? cm.label : "all";
+                        AnimInstruction instruction = instructions.get(key);
+                        Mesh newMesh = instruction.performInstruction(cm.mesh);
+                        cm.mesh.dispose();
+                        cm.mesh = newMesh;
+                    }
+                }
+
+                // Increment frame
+                currentFrame = currentFrame+1;
+                if (currentFrame >= animationFile.getFrameCount()) {
+                    currentFrame = 0;
+                }
+            }
+
             // If the shader just takes a_position, might not need any uniforms
             // This is because the shader program can get the position of the
             // vertices directly from the mesh.
@@ -118,10 +181,10 @@ public abstract class Entity {
     }
 
     protected void clearColoredMeshes(){
-        for(ColoredMesh m : coloredMeshes .cMeshes) {
-                m.mesh.dispose();
-            }
-            coloredMeshes .cMeshes.clear();
+        for(ColoredMesh m : coloredMeshes.cMeshes) {
+            m.mesh.dispose();
+        }
+        coloredMeshes.cMeshes.clear();
     }
 
     public void dispose(){

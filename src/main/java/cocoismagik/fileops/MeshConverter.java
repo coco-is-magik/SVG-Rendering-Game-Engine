@@ -18,6 +18,7 @@ import java.awt.Shape;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.operation.buffer.BufferOp;
 import org.locationtech.jts.operation.buffer.BufferParameters;
@@ -77,6 +78,12 @@ public class MeshConverter {
                 continue;
             }
             ShapeElement shapeElem = (ShapeElement) elem;
+            // grab the id
+            String label = shapeElem.getId();
+            if (label == null || label.isEmpty()) {
+                // fallback to something unique if no `id` attribute
+                label = UUID.randomUUID().toString();
+            }
             Shape awtShape = shapeElem.getShape(); // Get the AWT shape from the SVG shape element
             if (awtShape == null) {
                 continue;
@@ -139,7 +146,7 @@ public class MeshConverter {
                         // finalize the old union => convert to mesh
                         if(fillColor != null){
                             currentUnion = GeometryUtils.cleanAndValidate(currentUnion); // Clean and validate the geometry
-                            meshList.addAll(geometryToColoredMeshList(currentUnion, fillColor)); // Convert geometry to meshes
+                            meshList.addAll(geometryToColoredMeshList(label, currentUnion, fillColor)); // Convert geometry to meshes
                         } else if (strokeColor != null) {
                             // Set up buffer parameters for stroking
                             BufferParameters bp = new BufferParameters();
@@ -157,7 +164,7 @@ public class MeshConverter {
                             }
             
                             buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
-                            meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
+                            meshList.addAll(geometryToColoredMeshList(label, buffered, strokeColor)); // Convert buffered geometry to meshes
                         } else {
                             // Log a warning if the shape has neither fill nor stroke
                             System.out.println("[Warning] Shape has neither fill nor stroke, but subpath processed anyway!");
@@ -174,7 +181,7 @@ public class MeshConverter {
                 // convert that union to a mesh
                 if(fillColor != null){
                     currentUnion = GeometryUtils.cleanAndValidate(currentUnion); // Clean and validate the geometry
-                    meshList.addAll(geometryToColoredMeshList(currentUnion, fillColor)); // Convert geometry to meshes
+                    meshList.addAll(geometryToColoredMeshList(label, currentUnion, fillColor)); // Convert geometry to meshes
                 } else if (strokeColor != null) {
                     // Set up buffer parameters for stroking
                     BufferParameters bp = new BufferParameters();
@@ -192,7 +199,7 @@ public class MeshConverter {
                     }
     
                     buffered = GeometryUtils.cleanAndValidate(buffered); // Clean and validate the buffered geometry
-                    meshList.addAll(geometryToColoredMeshList(buffered, strokeColor)); // Convert buffered geometry to meshes
+                    meshList.addAll(geometryToColoredMeshList(label, buffered, strokeColor)); // Convert buffered geometry to meshes
                 } else {
                     // Log a warning if the shape has neither fill nor stroke
                     System.out.println("[Warning] Shape has neither fill nor stroke, but subpath processed anyway!");
@@ -217,7 +224,7 @@ public class MeshConverter {
      * @param color The color to assign to the generated mesh.
      * @return A list of ColoredMesh objects if the input is valid, otherwise an empty list.
      */
-    private static List<ColoredMesh> geometryToColoredMeshList(Geometry geom, Color color) {
+    private static List<ColoredMesh> geometryToColoredMeshList(String label, Geometry geom, Color color) {
         
         List<ColoredMesh> outMeshes = new ArrayList<>();
 
@@ -225,14 +232,14 @@ public class MeshConverter {
             MultiPolygon mp = (MultiPolygon) geom;
             for (int i = 0; i < mp.getNumGeometries(); i++) {
                 try{
-                    outMeshes.add(new ColoredMesh((Polygon) mp.getGeometryN(i), color, GL20.GL_TRIANGLES));
+                    outMeshes.add(new ColoredMesh(label, (Polygon) mp.getGeometryN(i), color, GL20.GL_TRIANGLES));
                 } catch (IllegalArgumentException e){
                     System.out.println("[Error] geometryToMeshes handling multipolygon: " + e.getMessage());
                 }
             }
         } else if (geom instanceof Polygon) { // If it's a Polygon, call createAndAddMesh to process it directly.
             try{
-                outMeshes.add(new ColoredMesh((Polygon) geom, color, GL20.GL_TRIANGLES));
+                outMeshes.add(new ColoredMesh(label, (Polygon) geom, color, GL20.GL_TRIANGLES));
             } catch (IllegalArgumentException e){
                 System.out.println("[Error] geometryToMeshes handling polygon: " + e.getMessage());
             }

@@ -1,7 +1,12 @@
 package cocoismagik.fileops;
 
 import java.util.regex.Pattern;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
+import cocoismagik.datastructures.AnimInstruction;
 
 public class AnimFileUtils {
 
@@ -100,6 +105,26 @@ public class AnimFileUtils {
 
         System.out.println("[Info] Animation content validated successfully");
         return content;
+    }
+
+    public static List<Map<String, AnimInstruction>> animationInstructionsFromRawContent(String rawContent) {
+        List<Map<String, AnimInstruction>> instructions = new ArrayList<>();
+        String[] lines = rawContent.split("\n");
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i].trim();
+            if (line.startsWith("#")) {
+                continue;  // comment
+            }
+            if (line.isEmpty()) {
+                continue;  // blank line
+            }
+            // The string field is the key, and the AnimInstruction is the value which can be created by just feeding the
+            // constructor the line
+            Map<String, AnimInstruction> instruction = new HashMap<>();
+            instruction.put(line.split("\\s+")[0], new AnimInstruction(line));
+            instructions.add(instruction);
+        }
+        return instructions;
     }
 
     /** Validates that the target is either "all" or matches the ID pattern. */
@@ -283,4 +308,6 @@ public class AnimFileUtils {
             throw new IllegalArgumentException(errMsg);
         }
     }
+
+    
 }
